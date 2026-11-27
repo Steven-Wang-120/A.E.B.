@@ -42,6 +42,8 @@ from .output_router import PublicOutputRouter
 from .task_coordinator import TaskCoordinator
 from .task_models import TaskAuthority, TaskError
 from .task_store import TaskStore
+from .jetmax_client import JetMaxClient, RequestJournal
+from .ros_lifecycle import Ros2StatusServer, DEFAULT_SOCKET_PATH
 from .zmq_transport import (
     ZmqReply,
     ZmqRouterChannel,
@@ -385,6 +387,21 @@ class ManageAstrBotEXTaskTool(FunctionTool[AstrAgentContext]):
             return json_dumps({"ok": True, "task_id": result["task_id"], "status": result["status"]})
         except Exception as exc:
             return json_dumps({"ok": False, "error": self.plugin._task_error_code(exc) if self.plugin else "task_entry_unavailable"})
+
+
+@dataclass
+class ListVisionStreamsTool(FunctionTool[AstrAgentContext]):
+    name: str = "list_astrbotex_vision_streams"
+    description: str = ("List available camera streams and freshness before selecting vision data. "
+        "camera1.raw and camera2.raw are original camera frames; camera1.yolo and camera2.yolo "
+        "select annotated YOLO frames and detection JSON. Read either camera explicitly using "
+        "get_astrbotex_vision_json_buffer or get_astrbotex_vision_jpeg_buffer with stream_id.")
+    parameters: dict = field(default_factory=lambda: {"type":"object","properties":{}})
+    plugin: AstrBotEXInteractionPlugin | None = None
+
+    async def call(self, context: ContextWrapper[AstrAgentContext], **kwargs: Any) -> ToolExecResult:
+        del context, kwargs
+        return json_dumps({"ok":True,"streams":self.plugin.list_vision_streams()})
 
 
 @dataclass
@@ -984,6 +1001,7 @@ class AstrBotEXInteractionPlugin(star.Star):
         self.text_channel: ZmqRouterChannel | None = None
         self.audio_channel: ZmqRouterChannel | None = None
         self.vision_channel: ZmqRouterChannel | None = None
+        self.camera2_channels: list[ZmqRouterChannel] = []
         self._adapter: AstrBotEXPlatformAdapter | None = None
         self._vision_json_cache: deque[dict[str, Any]] = deque(
             maxlen=max(self.vision_cache_items, 1)
@@ -997,6 +1015,13 @@ class AstrBotEXInteractionPlugin(star.Star):
         self._upper_refresh_lock = asyncio.Lock()
         self._upper_active = False
         self._closing = False
+        self.jetmax_client = None
+        self._jetmax_control = None
+        self._jetmax_owns_control = False
+        self._jetmax_journal = None
+        self.jetmax_error = "disabled"
+        self._ros_lifecycle = None
+        self.ros_lifecycle_error = None
         self._upper_unavailable: str | None = "upper_disabled"
         self._upper_config_error: str | None = None
         self._upper_api_error: str | None = None
@@ -1020,6 +1045,7 @@ class AstrBotEXInteractionPlugin(star.Star):
             )
         self.context.add_llm_tools(
             SubmitAstrBotEXProposalTool(plugin=self),
+            ListVisionStreamsTool(plugin=self),
             GetVisionJsonBufferTool(plugin=self),
             GetVisionJpegBufferTool(plugin=self),
         )
@@ -1029,7 +1055,7 @@ class AstrBotEXInteractionPlugin(star.Star):
         # upper components layered on top of it, then the API, then the optional
         # control channel, then input takeover. Import/construct never binds a
         # port or opens a database.
-        if any(ch is not None for ch in (self.text_channel, self.audio_channel, self.vision_channel)):
+        if self.camera2_channels or any(ch is not None for ch in (self.text_channel, self.audio_channel, self.vision_channel)):
             # Repeated initialize without terminate must not leak a second listener.
             await self.terminate()
         self._closing = False
@@ -1075,10 +1101,37 @@ class AstrBotEXInteractionPlugin(star.Star):
             "vision.status", self._handle_vision_status
         )
 
+        text2 = int(os.environ.get("ASTRBOTEX_ZMQ_CAMERA2_TEXT_PORT", "0"))
+        vision2 = int(os.environ.get("ASTRBOTEX_ZMQ_CAMERA2_VISION_PORT", "0"))
+        if bool(text2) != bool(vision2):
+            raise ValueError("Both camera2 ports must be configured together")
+        if text2:
+            ports = (self.text_port, self.audio_port, self.vision_port, text2, vision2)
+            if len(set(ports)) != 5 or any(not 1 <= port <= 65535 for port in ports):
+                raise ValueError("Camera ports must be distinct valid TCP ports")
+            json_channel = ZmqRouterChannel("text", _endpoint(self.zmq_bind_host, text2),
+                max_message_bytes=8 * 1024 * 1024, request_timeout_sec=self.request_timeout_sec)
+            jpeg_channel = ZmqRouterChannel("vision", _endpoint(self.zmq_bind_host, vision2),
+                max_message_bytes=MAX_VISION_BYTES, request_timeout_sec=self.request_timeout_sec)
+            json_channel.register_handler("vision.json.publish", self._handle_vision_json_publish)
+            json_channel.register_handler("vision.json.status", self._handle_vision_json_status)
+            jpeg_channel.register_handler("vision.jpeg.publish", self._handle_vision_jpeg_publish)
+            jpeg_channel.register_handler("vision.status", self._handle_vision_status)
+            self.camera2_channels = [json_channel, jpeg_channel]
+
+        for channel in (self.text_channel, self.vision_channel, *self.camera2_channels):
+            channel.register_handler("vision.streams.list", self._handle_vision_streams_list)
+            if channel.name == "text":
+                channel.register_handler("vision.json.get", self._handle_vision_json_get)
+            else:
+                channel.register_handler("vision.jpeg.get", self._handle_vision_jpeg_get)
+
         try:
             await self.text_channel.start()
             await self.audio_channel.start()
             await self.vision_channel.start()
+            for channel in self.camera2_channels:
+                await channel.start()
         except Exception:
             await self.terminate()
             raise
@@ -1110,6 +1163,8 @@ class AstrBotEXInteractionPlugin(star.Star):
         self._register_upper_api()
         await self._start_upper_control()
         self._activate_upper_input()
+        await self._start_jetmax()
+        await self._start_ros_lifecycle()
         logger.info(
             "AstrBotEX ZeroMQ channels started: text=%s, audio=%s, vision=%s",
             self.text_port,
@@ -1120,6 +1175,73 @@ class AstrBotEXInteractionPlugin(star.Star):
     @filter.on_platform_loaded()
     async def on_platform_loaded(self) -> None:
         await self._attach_platform(log_missing=False)
+
+    async def _start_jetmax(self) -> None:
+        config = self.plugin_config or {}
+        if config.get("jetmax_enabled") is not True:
+            return
+        try:
+            from .control_channel import ControlChannel
+            peer, robot, route = (config.get(k, "") for k in
+                ("jetmax_peer_id", "jetmax_robot_id", "jetmax_route_ref"))
+            port = config.get("jetmax_control_port", 8771)
+            reserved = {self.text_port, self.audio_port, self.vision_port, 8769, 8770}
+            reserved.update(int(ch.bind_endpoint.rsplit(":", 1)[-1]) for ch in self.camera2_channels)
+            if type(port) is not int or port in reserved:
+                raise ValueError("jetmax_control_port_conflict")
+            existing = getattr(self._upper, "control", None)
+            if existing is not None and self._upper.control_started:
+                if not existing.jetmax_binding(peer, robot) or existing.port != port:
+                    raise ValueError("jetmax_upper_binding_conflict")
+                control = existing
+            else:
+                control = ControlChannel(peer_id=peer, robot_id=robot, port=port,
+                    bind_host=config.get("control_bind_host", "127.0.0.1"))
+                await control.start()
+                self._jetmax_owns_control = True
+            self._jetmax_control = control
+            data_dir = star.StarTools.get_data_dir("astrbot_plugin_astrbotex_interaction")
+            self._jetmax_journal = RequestJournal(data_dir / "jetmax_requests.sqlite3")
+            self.jetmax_client = JetMaxClient(control, peer_id=peer, robot_id=robot,
+                route_ref=route, journal=self._jetmax_journal, enabled=True)
+            await self.jetmax_client.start()
+            self.jetmax_error = None
+        except Exception as exc:
+            self.jetmax_error = getattr(exc, "code", type(exc).__name__)
+            await self._close_jetmax()
+            logger.warning("JetMax entry unavailable (%s); vision channels remain available.", self.jetmax_error)
+
+    async def _close_jetmax(self) -> None:
+        if self.jetmax_client is not None:
+            await self.jetmax_client.close()
+            self.jetmax_client = None
+        if self._jetmax_owns_control and self._jetmax_control is not None:
+            await self._jetmax_control.close()
+        self._jetmax_control = None
+        self._jetmax_owns_control = False
+        if self._jetmax_journal is not None:
+            self._jetmax_journal.close()
+            self._jetmax_journal = None
+
+    async def _start_ros_lifecycle(self) -> None:
+        if os.environ.get("AEB_ROS2_BRIDGE_ENABLED", "0") != "1":
+            return
+        server = Ros2StatusServer(os.environ.get("AEB_ROS2_BRIDGE_SOCKET", DEFAULT_SOCKET_PATH),
+            uuid.uuid4().hex, self._ros_lifecycle_snapshot)
+        try:
+            await server.start()
+            self._ros_lifecycle = server
+            self.ros_lifecycle_error = None
+        except Exception as exc:
+            self.ros_lifecycle_error = type(exc).__name__
+            logger.warning("ROS lifecycle publisher unavailable (%s).", self.ros_lifecycle_error)
+
+    def _ros_lifecycle_snapshot(self) -> dict[str, Any]:
+        channels = {name: "running" if ch is not None and ch.is_running else "stopped"
+                    for name, ch in (("text", self.text_channel), ("audio", self.audio_channel), ("vision", self.vision_channel))}
+        return {"phase": "ready" if all(v == "running" for v in channels.values()) else "failed",
+                "channels": channels, "platform_attached": self._adapter is not None,
+                "jetmax": self.jetmax_client.status() if self.jetmax_client else {"ready": False, "reason": self.jetmax_error}}
 
     async def _attach_platform(self, log_missing: bool) -> None:
         if self._adapter is None:
@@ -1833,6 +1955,10 @@ class AstrBotEXInteractionPlugin(star.Star):
         and letting the default Host run continue in parallel is exactly the
         double-reply this hook exists to prevent.
         """
+        # Formal JetMax tools own robot input while enabled. Do not admit the same
+        # ordinary message into the old upper injection path.
+        if (self.plugin_config or {}).get("jetmax_enabled") is True:
+            return
         await self._refresh_upper_enabled()
         if not self.upper_ready or self._upper is None:
             return
@@ -1966,6 +2092,12 @@ class AstrBotEXInteractionPlugin(star.Star):
         event: AstrMessageEvent,
         req: ProviderRequest,
     ) -> None:
+        if (self.plugin_config or {}).get("jetmax_enabled") is True:
+            original = req.func_tool
+            req.func_tool = ToolSet(list(original.tools) if original else [])
+            req.func_tool.remove_tool("submit_astrbotex_proposal")
+            req.func_tool.remove_tool("manage_astrbotex_task")
+            return
         if event is None or getattr(req, "private_planning", False) or event.get_extra("private_planning", False):
             return
         if event.get_extra("upper_handled", False):
@@ -2316,6 +2448,51 @@ class AstrBotEXInteractionPlugin(star.Star):
         data = dict(envelope.get("payload", {}))
         return {"ok": True, **self._append_vision_jpeg(data, binary)}
 
+    def list_vision_streams(self) -> list[dict[str, Any]]:
+        now = asyncio.get_running_loop().time()
+        streams: dict[str, dict[str, Any]] = {}
+        for camera in os.environ.get("ASTRBOTEX_VISION_CAMERAS", "").split(","):
+            camera = camera.strip()
+            if camera:
+                for kind in ("raw", "yolo"):
+                    alias = camera + "." + kind
+                    streams[alias] = {"stream_id":alias,"alias":alias,"camera_id":camera,
+                        "stream_kind":"raw" if kind == "raw" else "annotated", "available":False}
+        for kind, cache in (("json", self._vision_json_cache), ("jpeg", self._vision_jpeg_cache)):
+            for item in cache:
+                payload = item["payload"]
+                camera = payload.get("camera_id")
+                stream_kind = payload.get("stream_kind")
+                key = camera + ".yolo" if camera and stream_kind == "annotated" else item["stream_id"]
+                row = streams.setdefault(key, {"stream_id":item["stream_id"]})
+                row["stream_id"] = item["stream_id"]
+                row.update(camera_id=camera, stream_kind=stream_kind)
+                if camera and stream_kind == "annotated":
+                    row["alias"] = camera + ".yolo"
+                age = max(0, now - item["received_at"])
+                row[kind] = {"frame_id":item["frame_id"], "age_sec":round(age,3),
+                    "fresh":age <= 5 and payload.get("status", "ok") not in ("stale", "error", "waiting"),
+                    "status":payload.get("status", "ok")}
+                row["available"] = any(row.get(k, {}).get("fresh",False) for k in ("json", "jpeg"))
+        return list(streams.values())
+
+    async def _handle_vision_streams_list(self, peer, envelope, binary):
+        return {"ok": True, "streams": self.list_vision_streams()}
+
+    async def _handle_vision_json_get(self, peer, envelope, binary):
+        data = envelope.get("payload", {})
+        result = self.get_vision_json_buffer_result(data.get("stream_id") or None,
+            min(self.vision_cache_items, max(1, int(data.get("limit", 1)))))
+        return __import__("json").loads(result.content[0].text)
+
+    async def _handle_vision_jpeg_get(self, peer, envelope, binary):
+        data = envelope.get("payload", {})
+        result = self.get_vision_jpeg_buffer_result(data.get("stream_id") or None,
+            min(self.vision_cache_items, max(0, int(data.get("index", 0)))), True)
+        payload = __import__("json").loads(result.content[0].text)
+        jpeg = base64.b64decode(result.content[1].data) if len(result.content) > 1 else None
+        return ZmqReply(payload=payload, binary=jpeg)
+
     def get_vision_json_buffer_result(
         self,
         stream_id: str | None = None,
@@ -2407,6 +2584,8 @@ class AstrBotEXInteractionPlugin(star.Star):
             "bytes": len(binary) if binary is not None else 0,
             "mime_type": mime_type if binary is not None else None,
             "image_returned": image_returned,
+            "age_sec": max(0, asyncio.get_running_loop().time()-item["received_at"]),
+            "fresh": asyncio.get_running_loop().time()-item["received_at"] <= 5,
             "payload": payload,
         }
         content: list[mcp.types.ContentBlock] = [
@@ -2497,7 +2676,10 @@ class AstrBotEXInteractionPlugin(star.Star):
         matches: list[dict[str, Any]] = []
         for item in reversed(cache):
             if stream_id is not None and item["stream_id"] != stream_id:
-                continue
+                payload = item.get("payload", {})
+                alias = str(payload.get("camera_id", "")) + ".yolo"
+                if stream_id != alias or payload.get("stream_kind") != "annotated":
+                    continue
             matches.append(item)
             if len(matches) >= capped_limit:
                 break
@@ -2548,6 +2730,8 @@ class AstrBotEXInteractionPlugin(star.Star):
                 else 0,
             },
         }
+        for channel in self.camera2_channels:
+            channels["camera2_" + channel.name] = {"endpoint": channel.bind_endpoint, "peers": channel.peer_count}
         if self._upper is not None and self._upper.control_started:
             channels["control"] = {
                 "port": self.upper_settings.control_port,
@@ -2560,6 +2744,7 @@ class AstrBotEXInteractionPlugin(star.Star):
             "vision_streams": max(
                 len(self._vision_json_cache), len(self._vision_jpeg_cache)
             ),
+            "streams": self.list_vision_streams(),
             "vision_json_items": len(self._vision_json_cache),
             "vision_jpeg_items": len(self._vision_jpeg_cache),
         }
@@ -2609,6 +2794,10 @@ class AstrBotEXInteractionPlugin(star.Star):
     async def terminate(self) -> None:
         # 1. Stop new input first: a stale generation can never send afterwards.
         self._closing = True
+        await self._close_jetmax()
+        if self._ros_lifecycle is not None:
+            await self._ros_lifecycle.close()
+            self._ros_lifecycle = None
         self.upper_generation += 1
         self._upper_live_events.clear()
         # 2. Close the new control channel and its workers.
@@ -2621,12 +2810,13 @@ class AstrBotEXInteractionPlugin(star.Star):
             self.task_store.close()
             self.task_store = None
         self._task_routes.clear()
-        for channel in (self.vision_channel, self.audio_channel, self.text_channel):
+        for channel in (*self.camera2_channels, self.vision_channel, self.audio_channel, self.text_channel):
             if channel is not None:
                 try:
                     await channel.close()
                 except Exception:  # noqa: BLE001 - one failed close must not strand the rest
                     logger.warning("AstrBotEX channel close failed.", exc_info=True)
+        self.camera2_channels = []
         self.vision_channel = None
         self.audio_channel = None
         self.text_channel = None

@@ -11,6 +11,7 @@ from typing import Any
 
 import zmq
 import zmq.asyncio
+from zmq.utils.monitor import recv_monitor_message
 
 PROTOCOL_NAME = "astrbotex-zmq"
 PROTOCOL_VERSION = 1
@@ -138,7 +139,22 @@ class ZmqRouterChannel:
         socket.setsockopt(zmq.RCVHWM, self.high_water_mark)
         socket.setsockopt(zmq.SNDHWM, self.high_water_mark)
         socket.setsockopt(zmq.MAXMSGSIZE, self.max_message_bytes)
-        socket.bind(self.bind_endpoint)
+        try:
+            # libzmq releases TCP listeners on its I/O thread. Even explicit
+            # unbind can return before that thread has released the old port.
+            # Permit a bounded reload grace period; never evict another owner.
+            bind_deadline = time.monotonic() + 1.0
+            while True:
+                try:
+                    socket.bind(self.bind_endpoint)
+                    break
+                except zmq.ZMQError as exc:
+                    if exc.errno != zmq.EADDRINUSE or time.monotonic() >= bind_deadline:
+                        raise
+                    await asyncio.sleep(0.02)
+        except BaseException:
+            socket.close(linger=0)
+            raise
         self.socket = socket
         self._receive_task = asyncio.create_task(
             self._receive_loop(),
@@ -166,8 +182,23 @@ class ZmqRouterChannel:
         self._pending_routes.clear()
 
         if self.socket is not None:
-            self.socket.close(linger=0)
-            self.socket = None
+            # unbind is asynchronous. EVENT_CLOSED confirms the underlying
+            # network descriptor has actually closed before close() returns.
+            monitor = None
+            try:
+                if self.bind_endpoint.startswith(("tcp://", "ipc://")):
+                    monitor = self.socket.get_monitor_socket(events=zmq.EVENT_CLOSED)
+                self.socket.unbind(self.bind_endpoint)
+                if monitor is not None:
+                    await asyncio.wait_for(recv_monitor_message(monitor), timeout=1.0)
+            except (zmq.ZMQError, TimeoutError):
+                logger.warning("%s listener release not confirmed during close", self.name)
+            finally:
+                if monitor is not None:
+                    self.socket.disable_monitor()
+                    monitor.close(linger=0)
+                self.socket.close(linger=0)
+                self.socket = None
         self._peer_last_seen.clear()
         self._peer_hello_seen.clear()
         self._default_peer = None
@@ -182,8 +213,15 @@ class ZmqRouterChannel:
         timeout_sec: float | None = None,
         business_rejection_validator: Callable[[dict[str, Any]], None] | None = None,
     ) -> ZmqReply:
-        if business_rejection_validator is not None and method != "decision.goal.submit":
-            raise ValueError("business rejection is only supported for goal submit")
+        jetmax_methods = {
+            "jetmax.catalog.get", "jetmax.skill.get", "jetmax.execution.submit",
+            "jetmax.execution.get", "jetmax.execution.assess", "jetmax.execution.cancel",
+            "jetmax.execution.help_reply",
+        }
+        if business_rejection_validator is not None and method != "decision.goal.submit" and not (
+            self.name == "control" and method in jetmax_methods
+        ):
+            raise ValueError("business rejection validator is not supported for this channel/method")
         target = peer or self._default_peer
         if target is None:
             raise ZmqPeerUnavailable(f"no peer connected to {self.name}")

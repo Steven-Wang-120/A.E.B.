@@ -274,10 +274,15 @@ class ControlChannel:
     def online_peers(self) -> tuple[bytes, ...]:
         if self.channel is None:
             return ()
+
         try:
             return tuple(self.channel.online_peers())
         except Exception:  # noqa: BLE001
             return ()
+
+    def jetmax_binding(self, peer_id: str, robot_id: str) -> bool:
+        """Shared listener is reusable only for the identical trusted identity."""
+        return self.peer_id == peer_id and self.robot_id == robot_id
 
     def resolve_peer(self, peer: bytes | None) -> bytes:
         """Return the explicit trusted peer, or refuse.

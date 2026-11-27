@@ -64,5 +64,30 @@
     "type": "float",
     "default": 30.0,
     "hint": "决策与生成模型单次调用的时间预算，范围 1..600。"
+  },
+  "jetmax_enabled": {
+    "type": "bool",
+    "default": false,
+    "description": "启用独立 JetMax 七方法；不依赖旧 upper intent 开关"
+  },
+  "jetmax_control_port": {
+    "type": "int",
+    "default": 8771,
+    "description": "JetMax control 端口；保留相机2的8769/8770，部署前预检"
+  },
+  "jetmax_peer_id": {
+    "type": "string",
+    "default": "",
+    "description": "受信 control DEALER 精确身份"
+  },
+  "jetmax_robot_id": {
+    "type": "string",
+    "default": "",
+    "description": "受信机器人身份"
+  },
+  "jetmax_route_ref": {
+    "type": "string",
+    "default": "",
+    "description": "该连接唯一正式 JetMax route"
   }
 }

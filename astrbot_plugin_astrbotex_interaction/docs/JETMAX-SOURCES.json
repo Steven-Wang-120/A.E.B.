@@ -1,0 +1,37 @@
+{
+  "base_commit": "c7cd7829551bfac7e6ad2b1f9e7310c73d22e9cf",
+  "imports": [
+    {
+      "name": "aeb_live/zmq_transport.py",
+      "source": "/home/jetmax/astrex/chat/astrbot/data/plugins/astrbot_plugin_astrbotex_interaction/zmq_transport.py",
+      "sha256": "473596b77690e1ef22bcbf04b662b388be3ebf23d130d598ad6957ca05ce2b01"
+    },
+    {
+      "name": "aeb_live/main.py",
+      "source": "/home/jetmax/astrex/chat/astrbot/data/plugins/astrbot_plugin_astrbotex_interaction/main.py",
+      "sha256": "767952a30a5995d858371becf458cde2edea478c44ef11724eab8f172e5fa461"
+    },
+    {
+      "name": "aeb_live/control_channel.py",
+      "source": "/home/jetmax/astrex/chat/astrbot/data/plugins/astrbot_plugin_astrbotex_interaction/control_channel.py",
+      "sha256": "06541255580ec655208126221e9eef8b9ac6e3ab13b765978cf4ecb64c40f706"
+    },
+    {
+      "name": "integration-main.py",
+      "source": "/home/jetmax/astrex/chat/integration/astrbot_plugin_astrbotex_interaction/main.py",
+      "sha256": "85f1c37c3e9dcf75c7371f3b814cc258b4295c27482304438211dd98192893b6"
+    },
+    {
+      "name": "ros2_status.py",
+      "source": "/home/jetmax/astrex/chat/integration/astrbot_plugin_astrbotex_interaction/ros2_status.py",
+      "sha256": "7c8adc76e8e4cbc36d5b329e52ab4818bf5b32cf699e216b8fbec5f772fa54c9"
+    },
+    {
+      "name": "node.py",
+      "source": "/home/jetmax/astrex/chat/integration/ros2/src/astrbot_ros2_facade/astrbot_ros2_facade/node.py",
+      "sha256": "9a768774a22e56bc53703728592c82ed230fe7707e14d296a745ba0e3f083bc8"
+    }
+  ],
+  "migration": "Preserve deployed dual-camera changes, then add JetMax/lifecycle. Do not overwrite with integration main.py.",
+  "production_applied": false
+}
