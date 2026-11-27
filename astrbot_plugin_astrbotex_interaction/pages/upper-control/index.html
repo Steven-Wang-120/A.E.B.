@@ -360,23 +360,16 @@
               <h2 class="card-title">模型</h2>
             </header>
             <div class="field">
-              <label class="label" for="field-routing-provider">决策模型 Provider</label>
-              <select id="field-routing-provider" class="input"></select>
-              <p class="hint" id="hint-routing-provider">
-                只列出本机已配置的 Provider。这里不提供密钥输入。
+              <p class="label">使用 AstrBot 的 LLM</p>
+              <p class="hint" id="model-source">
+                意图分类、回复与动作编排均使用 AstrBot 当前会话配置的 LLM。切换模型请在 AstrBot 中设置。
               </p>
-            </div>
-            <div class="field">
-              <label class="label" for="field-generation-provider">生成模型 Provider</label>
-              <select id="field-generation-provider" class="input"></select>
-              <p class="hint" id="hint-generation-provider">留空表示与决策模型相同。</p>
             </div>
             <div class="field">
               <label class="label" for="field-timeout">模型超时（秒）</label>
               <input id="field-timeout" class="input" type="number" min="1" max="600" step="1" />
               <p class="error" id="error-timeout" role="alert" hidden></p>
             </div>
-            <p class="stale-note" id="provider-stale" hidden></p>
           </article>
 
           <article class="card">

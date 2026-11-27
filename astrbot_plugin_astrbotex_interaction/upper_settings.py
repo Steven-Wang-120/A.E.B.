@@ -89,8 +89,6 @@ def canonical_hash(value: Any) -> str:
 #: The old three text/audio/vision channel addresses are not touched here.
 DEFAULT_SETTINGS: dict[str, Any] = {
     "upper_enabled": False,
-    "routing_provider_id": "",
-    "generation_provider_id": "",
     "routing_prompt": "",
     "planning_prompt": "",
     "control_enabled": False,
@@ -111,8 +109,6 @@ RELOAD_FIELDS = frozenset(
 NEXT_INPUT_FIELDS = frozenset(
     {
         "upper_enabled",
-        "routing_provider_id",
-        "generation_provider_id",
         "routing_prompt",
         "planning_prompt",
         "model_timeout_s",
@@ -145,19 +141,6 @@ _WIRE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")
 def _validate_bool(value: Any, name: str) -> bool:
     if not isinstance(value, bool):
         _fail(ErrorCode.INVALID_SETTINGS, f"{name} must be a boolean")
-    return value
-
-
-def _validate_provider(value: Any, name: str) -> str:
-    if not isinstance(value, str):
-        _fail(ErrorCode.INVALID_SETTINGS, f"{name} must be a string")
-    if len(value) > MAX_PROVIDER_ID_LEN:
-        _fail(
-            ErrorCode.INVALID_SETTINGS,
-            f"{name} must not exceed {MAX_PROVIDER_ID_LEN} characters",
-        )
-    if not _PROVIDER_RE.match(value):
-        _fail(ErrorCode.INVALID_SETTINGS, f"{name} contains unsupported characters")
     return value
 
 
@@ -220,8 +203,6 @@ def _validate_wire_id(value: Any, name: str) -> str:
 VALIDATORS = {
     "upper_enabled": _validate_bool,
     "control_enabled": _validate_bool,
-    "routing_provider_id": _validate_provider,
-    "generation_provider_id": _validate_provider,
     "routing_prompt": _validate_prompt,
     "planning_prompt": _validate_prompt,
     "control_bind_host": _validate_host,

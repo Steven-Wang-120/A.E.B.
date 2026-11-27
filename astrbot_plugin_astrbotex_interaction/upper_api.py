@@ -82,8 +82,6 @@ ERROR_STATUS = {
 #: plugin reload before it is true.
 APPLY_SCOPE: dict[str, str] = {
     "upper_enabled": "next_input",
-    "routing_provider_id": "next_input",
-    "generation_provider_id": "next_input",
     "routing_prompt": "next_input",
     "planning_prompt": "next_input",
     "model_timeout_s": "next_input",
@@ -492,12 +490,6 @@ def _validate_setting_value(name: str, value: Any) -> Any:
             raise UpperApiError(
                 "invalid_request", f"{name} 超过 {MAX_PROMPT_BYTES} 字节上限"
             )
-        return text
-    if name in ("routing_provider_id", "generation_provider_id"):
-        if not text:
-            return ""
-        if any(ch.isspace() for ch in text):
-            raise UpperApiError("invalid_request", f"{name} 不能包含空白字符")
         return text
     if name == "control_bind_host":
         if not text:
@@ -1009,34 +1001,16 @@ class UpperApi:
 
     async def _get_providers(self) -> Any:
         rows, reason = self._provider_rows()
-        known = {row["id"] for row in rows}
-
-        selected: dict[str, str] = {"routing_provider_id": "", "generation_provider_id": ""}
-        stale: list[str] = []
-        settings_error = None
-        if self.dependencies.settings is not None:
-            try:
-                view = _settings_view(self.dependencies.settings)
-                for key in selected:
-                    value = view.values.get(key)
-                    selected[key] = value if isinstance(value, str) else ""
-                    if selected[key] and selected[key] not in known:
-                        stale.append(selected[key])
-            except UpperApiError as error:
-                settings_error = error.code
-
         payload: dict[str, Any] = {
             "providers": rows,
-            "selected": selected,
-            "stale": sorted(set(stale)),
+            "selected": {},
+            "stale": [],
+            "model_source": "astrbot_current_chat",
             "installed": bool(rows),
         }
         if reason:
             payload["unavailable_reason"] = reason
-        if settings_error:
-            payload["settings_error"] = settings_error
-        # Selecting a provider here never installs or switches a model: the Page
-        # only ever sends an existing Host provider id back to settings/save.
+        # Read-only diagnostics; model selection belongs to AstrBot.
         return self._ok(payload)
 
     # -- action catalog ---------------------------------------------------

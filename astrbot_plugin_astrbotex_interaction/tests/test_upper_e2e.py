@@ -453,34 +453,38 @@ class UpperStackAcceptanceTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(defaults["routing"])
         self.assertTrue(defaults["planning"])
 
-    async def test_provider_save_applies_to_next_input_but_not_inflight_input(self):
+    async def test_prompt_save_applies_to_next_input_but_not_inflight_input(self):
         classify_started, release = asyncio.Event(), asyncio.Event()
         calls = []
         classify, generate = self.models.classify, self.models.generate
 
         async def record_classify(text, prompt, provider_id=""):
-            calls.append((text, "routing", provider_id))
+            calls.append((text, "routing", prompt.routing_prompt))
             if text == "inflight":
                 classify_started.set()
                 await release.wait()
             return await classify(text, prompt, provider_id)
 
         async def record_generate(text, route, prompt, provider_id=""):
-            calls.append((text, "generation", provider_id))
+            calls.append((text, "generation", prompt.planning_prompt))
             return await generate(text, route, prompt, provider_id)
 
         self.models.classify, self.models.generate = record_classify, record_generate
         first = asyncio.create_task(self.deliver("inflight", plan_speech("first reply")))
         await asyncio.wait_for(classify_started.wait(), 2)
         repository = self.components.settings_repository
-        repository.save({"routing_provider_id": "new-routing", "generation_provider_id": "new-generation"},
+        repository.save({"routing_prompt": "NEW_ROUTING_SENTINEL", "planning_prompt": "NEW_PLANNING_SENTINEL"},
                         repository.load().revision)
         release.set()
         await first
         await self.deliver("next-input", plan_speech("next reply"))
-        self.assertEqual(calls, [("inflight", "routing", ""), ("inflight", "generation", ""),
-                                 ("next-input", "routing", "new-routing"),
-                                 ("next-input", "generation", "new-generation")])
+        self.assertEqual([(text, stage) for text, stage, _ in calls],
+                         [("inflight", "routing"), ("inflight", "generation"),
+                          ("next-input", "routing"), ("next-input", "generation")])
+        self.assertNotIn("NEW_ROUTING_SENTINEL", calls[0][2])
+        self.assertNotIn("NEW_PLANNING_SENTINEL", calls[1][2])
+        self.assertIn("NEW_ROUTING_SENTINEL", calls[2][2])
+        self.assertIn("NEW_PLANNING_SENTINEL", calls[3][2])
 
     async def test_voice_route_matrix_keeps_text_peer_separate_from_control_peer(self):
         from astrbot_plugin_astrbotex_interaction.tests.test_upper_composition import ex_event

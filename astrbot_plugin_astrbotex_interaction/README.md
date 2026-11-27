@@ -137,8 +137,6 @@ input takeover off rather than classifying an input it cannot deliver.
 | Config key | Default | Meaning |
 |------------|---------|---------|
 | `upper_enabled` | `false` | Master switch for classification and takeover |
-| `routing_provider_id` | empty | Host provider ID used for classification |
-| `generation_provider_id` | empty | Host provider ID used for content generation |
 | `control_enabled` | `false` | Bind the fourth channel and allow injection |
 | `control_bind_host` | `127.0.0.1` | Control ROUTER bind address |
 | `control_port` | `8769` | Control ROUTER port |
@@ -319,3 +317,5 @@ strict no-skips/thread-leaks/source-changes evidence and isolated ROS checks.
 The campaign is deterministic fake-provider/EX repetition, not real B04
 integration. Historical limitations above are retained; real NapCat, TTS and
 mechanical stop are not established by these offline checks.
+
+LLM selection is managed by AstrBot. Intent classification and content generation both use the LLM selected for the current conversation. AEB has no separate model selector; legacy provider overrides in saved config or environment variables are ignored.

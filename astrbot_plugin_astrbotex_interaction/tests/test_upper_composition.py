@@ -770,8 +770,6 @@ class CompositionContractTests(unittest.IsolatedAsyncioTestCase):
             control_port=free_port(),
             control_peer_id="ex-control-peer",
             robot_id="robot-upper",
-            routing_provider_id="provider-routing",
-            generation_provider_id="provider-generation",
             control_route_ref="upper-control",
             model_timeout_s=12.5,
         )
@@ -822,15 +820,14 @@ class CompositionContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             set(pipeline),
             {"store", "models", "prompts", "settings", "catalog", "control",
-             "router", "robot_id", "peer_id", "routing_provider_id",
-             "generation_provider_id", "route_ref", "active_control", "alive",
+             "router", "robot_id", "peer_id", "route_ref", "active_control", "alive",
              "on_event"},
         )
         self.assertEqual(pipeline["robot_id"], "robot-upper")
         self.assertEqual(pipeline["peer_id"], "ex-control-peer")
         self.assertEqual(pipeline["route_ref"], "upper-control")
-        self.assertEqual(pipeline["routing_provider_id"], "provider-routing")
-        self.assertEqual(pipeline["generation_provider_id"], "provider-generation")
+        self.assertNotIn("routing_provider_id", pipeline)
+        self.assertNotIn("generation_provider_id", pipeline)
         self.assertIs(pipeline["store"], components.store)
         self.assertIs(pipeline["router"], components.router)
         self.assertIs(pipeline["control"], components.control)

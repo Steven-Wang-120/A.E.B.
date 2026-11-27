@@ -251,10 +251,10 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         await models.classify("你好", snapshot(), origin="astrbotex:group:42")
         self.assertEqual(host.current_calls, ["astrbotex:group:42"])
 
-    async def test_an_unknown_explicit_provider_is_reported_not_swapped(self):
-        models, host = models_for([probabilities(0.8, 0.1, 0.1)])
+    async def test_a_missing_host_selected_provider_is_reported(self):
+        models, host = models_for([], current="removed-from-host")
         with self.assertRaises(ModelError) as raised:
-            await models.classify("你好", snapshot(), provider_id="prov-missing")
+            await models.classify("你好", snapshot())
         self.assertEqual(raised.exception.code, ErrorCode.PROVIDER_UNAVAILABLE)
         self.assertEqual(host.calls, [])
 
@@ -272,13 +272,20 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
             await models.classify("你好", snapshot())
         self.assertEqual(raised.exception.code, ErrorCode.PROVIDER_UNAVAILABLE)
 
-    async def test_the_two_provider_ids_are_independent(self):
+    async def test_both_stages_follow_the_host_conversation_model(self):
         models, host = models_for(
-            [probabilities(0.8, 0.1, 0.1)],
-            providers={"prov-1": Provider("prov-1"), "prov-gen": Provider("prov-gen")},
+            [probabilities(0.8, 0.1, 0.1), emit(public_text="你好。", segments=[], send_count=0),
+             probabilities(0.8, 0.1, 0.1), emit(public_text="已切换。", segments=[], send_count=0)],
+            providers={"prov-1": Provider("prov-1"), "host-next": Provider("host-next")},
         )
-        await models.classify("你好", snapshot(), provider_id="prov-1")
-        self.assertEqual(host.calls[0]["chat_provider_id"], "prov-1")
+        for selected in ("prov-1", "host-next"):
+            host.current = selected
+            turn = models.for_turn(origin="onebot:GroupMessage:42")
+            classified = await turn.classify("你好", snapshot())
+            await turn.generate("你好", classified.route, snapshot())
+        self.assertEqual([call["chat_provider_id"] for call in host.calls],
+                         ["prov-1", "prov-1", "host-next", "host-next"])
+        self.assertEqual(host.current_calls, ["onebot:GroupMessage:42"] * 4)
 
 
 class GenerationShapeTests(unittest.IsolatedAsyncioTestCase):

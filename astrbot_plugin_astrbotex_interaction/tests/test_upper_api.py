@@ -346,14 +346,14 @@ class SettingsEndpointTests(UpperApiTestCase):
     async def test_save_settings_persists_across_repository_rebuild(self) -> None:
         backing = {"values": {}, "revision": 1}
         api, _ = self.build(
-            body={"settings": {"routing_provider_id": "prov-a"}, "expected_revision": 1},
+            body={"settings": {"routing_prompt": "saved routing"}, "expected_revision": 1},
             settings=FakeSettingsRepository(backing),
         )
         self.assert_ok(await api.save_settings())
 
         rebuilt, _ = self.build(settings=FakeSettingsRepository(backing))
         body = self.assert_ok(await rebuilt.get_settings())
-        self.assertEqual(body["settings"]["routing_provider_id"], "prov-a")
+        self.assertEqual(body["settings"]["routing_prompt"], "saved routing")
         self.assertEqual(body["revision"], 2)
 
 
@@ -363,6 +363,11 @@ class SettingsEndpointTests(UpperApiTestCase):
 
 
 class RealSettingsEndpointTests(UpperApiTestCase):
+    async def test_api_rejects_retired_model_overrides(self):
+        for key in ("routing_provider_id", "generation_provider_id"):
+            api, _ = self.build(body={"expected_revision": 1, "settings": {key: "ignored"}})
+            self.assert_error(await api.save_settings(), "field_not_allowed", 400)
+
     async def test_real_settings_snapshot_read_save_reload_and_prompts(self):
         from astrbot_plugin_astrbotex_interaction.upper_settings import SettingsRepository
         class Config(dict):
@@ -372,15 +377,16 @@ class RealSettingsEndpointTests(UpperApiTestCase):
         repository = SettingsRepository(config)
         api, _ = self.build(settings=repository)
         initial = self.assert_ok(await api.get_settings())
-        self.assertEqual(initial["settings"]["routing_provider_id"], "router-real")
+        self.assertNotIn("routing_provider_id", initial["settings"])
         self.assertEqual(initial["settings"]["model_timeout_s"], 45.0)
         save, _ = self.build(settings=repository, body={"expected_revision": initial["revision"],
-            "settings": {"model_timeout_s": 46.0, "generation_provider_id": "generator-real"}})
+            "settings": {"model_timeout_s": 46.0, "planning_prompt": "saved planning"}})
         saved = self.assert_ok(await save.save_settings())
         rebuilt, _ = self.build(settings=SettingsRepository(config))
         loaded = self.assert_ok(await rebuilt.get_settings())
         self.assertEqual(loaded["settings"]["model_timeout_s"], 46.0)
-        self.assertEqual(loaded["settings"]["generation_provider_id"], "generator-real")
+        self.assertEqual(loaded["settings"]["planning_prompt"], "saved planning")
+        self.assertNotIn("generation_provider_id", loaded["settings"])
         prompt, _ = self.build(settings=SettingsRepository(config), body={
             "expected_revision": saved["revision"], "kind": "routing", "content": "saved prompt"})
         self.assert_ok(await prompt.save_prompt())
@@ -403,10 +409,11 @@ class ProviderEndpointTests(UpperApiTestCase):
         ]
         body = self.assert_ok(await api.get_providers())
         self.assertEqual([row["id"] for row in body["providers"]], ["prov-a"])
-        self.assertEqual(body["selected"]["routing_provider_id"], "prov-a")
+        self.assertEqual(body["selected"], {})
+        self.assertEqual(body["model_source"], "astrbot_current_chat")
         self.assertEqual(body["stale"], [])
 
-    async def test_unknown_selected_provider_is_reported_as_stale(self) -> None:
+    async def test_legacy_provider_override_is_ignored_by_diagnostics(self) -> None:
         api, _ = self.build(
             settings=FakeSettingsRepository(
                 {"values": {"generation_provider_id": "gone"}, "revision": 1}
@@ -414,7 +421,8 @@ class ProviderEndpointTests(UpperApiTestCase):
         )
         api.dependencies.providers = lambda: []
         body = self.assert_ok(await api.get_providers())
-        self.assertEqual(body["stale"], ["gone"])
+        self.assertEqual(body["stale"], [])
+        self.assertEqual(body["selected"], {})
         self.assertFalse(body["installed"])
 
     async def test_provider_api_unavailable_is_explicit(self) -> None:

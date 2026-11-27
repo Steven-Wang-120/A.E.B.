@@ -541,8 +541,6 @@ class UpperSettings:
     control_port: int = DEFAULT_CONTROL_PORT
     control_peer_id: str = ""
     robot_id: str = ""
-    routing_provider_id: str = ""
-    generation_provider_id: str = ""
     control_route_ref: str = "upper-control"
     model_timeout_s: float = 30.0
 
@@ -598,8 +596,6 @@ class UpperSettings:
             control_port=port_number,
             control_peer_id=str(raw("control_peer_id", "ASTRBOTEX_UPPER_CONTROL_PEER_ID", "")).strip(),
             robot_id=str(raw("robot_id", "ASTRBOTEX_UPPER_ROBOT_ID", "")).strip(),
-            routing_provider_id=str(raw("routing_provider_id", "ASTRBOTEX_UPPER_ROUTING_PROVIDER_ID", "")).strip(),
-            generation_provider_id=str(raw("generation_provider_id", "ASTRBOTEX_UPPER_GENERATION_PROVIDER_ID", "")).strip(),
             control_route_ref=route_ref,
             model_timeout_s=timeout_sec,
         )
@@ -850,8 +846,6 @@ class UpperModuleFactory:
                 router=router,
                 robot_id=settings.robot_id,
                 peer_id=settings.control_peer_id,
-                routing_provider_id=settings.routing_provider_id,
-                generation_provider_id=settings.generation_provider_id,
                 route_ref=settings.control_route_ref,
                 active_control=plugin.upper_control_occupied,
                 alive=plugin.upper_alive,

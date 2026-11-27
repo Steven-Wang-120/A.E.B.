@@ -1,6 +1,6 @@
 """B03 three-way decision and private content generation.
 
-Two model calls, no side effects:
+Two stages use AstrBot's current chat LLM, with no side effects:
 
 * :meth:`UpperModels.classify` asks a routing model for three probabilities and
   lets the *framework* pick the route by argmax. The model never decides.
@@ -318,22 +318,8 @@ class UpperModels:
                 return ""
         return str(getattr(provider, "model", "") or "")
 
-    def _resolve_provider(self, provider_id: str | None, origin: str) -> tuple[str, str]:
-        """Return ``(provider_id, model_id)``.
-
-        An explicitly configured id that no longer exists is a hard error: a
-        silent fallback to another model would change behaviour behind the
-        operator's back.
-        """
-        if provider_id:
-            provider = self._host.get_provider_by_id(provider_id)
-            if provider is None:
-                _fail(
-                    ErrorCode.PROVIDER_UNAVAILABLE,
-                    f"configured provider {provider_id!r} does not exist",
-                    detail={"provider_id": provider_id},
-                )
-            return provider_id, self._model_id_of(provider)
+    def _resolve_provider(self, origin: str) -> tuple[str, str]:
+        """Resolve the LLM selected by AstrBot for this conversation."""
         try:
             resolved = self._host.get_current_chat_provider_id(origin)
         except Exception as exc:
@@ -429,14 +415,13 @@ class UpperModels:
         self,
         input_text: str,
         prompt_snapshot: Any,
-        provider_id: str | None = None,
         *,
         origin: str = "",
         timeout_s: float | None = None,
     ) -> ClassificationResult:
         """Return the framework's route decision, never the model's."""
         self._require_input(input_text)
-        resolved, model_id = self._resolve_provider(provider_id, origin)
+        resolved, model_id = self._resolve_provider(origin)
         token = self._fence
         started = self._clock()
         budget = self._timeout_s if timeout_s is None else self.for_turn(timeout_s=timeout_s).timeout_s
@@ -502,7 +487,6 @@ class UpperModels:
         input_text: str,
         route: str,
         prompt_snapshot: Any,
-        provider_id: str | None = None,
         *,
         origin: str = "",
         timeout_s: float | None = None,
@@ -511,7 +495,7 @@ class UpperModels:
         self._require_input(input_text)
         if route not in ROUTE_SET:
             _fail(ErrorCode.GENERATION_ERROR, f"unknown route {route!r}")
-        resolved, model_id = self._resolve_provider(provider_id, origin)
+        resolved, model_id = self._resolve_provider(origin)
         token = self._fence
         started = self._clock()
         budget = self._timeout_s if timeout_s is None else self.for_turn(timeout_s=timeout_s).timeout_s

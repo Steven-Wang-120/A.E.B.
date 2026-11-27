@@ -160,8 +160,6 @@ function startStaticServer(root) {
 
 const APPLY_SCOPE = {
   upper_enabled: "next_input",
-  routing_provider_id: "next_input",
-  generation_provider_id: "next_input",
   routing_prompt: "next_input",
   planning_prompt: "next_input",
   model_timeout_s: "next_input",
@@ -175,8 +173,6 @@ const APPLY_SCOPE = {
 function defaultSettings() {
   return {
     upper_enabled: false,
-    routing_provider_id: "",
-    generation_provider_id: "",
     routing_prompt: "",
     planning_prompt: "",
     control_enabled: false,
@@ -312,8 +308,6 @@ function handleRequest(fixture, method, endpoint, params, body) {
       data: {
         providers: providerRows(),
         selected: {
-          routing_provider_id: fixture.settings.routing_provider_id,
-          generation_provider_id: fixture.settings.generation_provider_id,
         },
         stale: [],
         installed: true,
@@ -681,7 +675,9 @@ before(async () => {
       return;
     }
     try {
-      runtime.browser = await runtime.playwright.chromium.launch();
+      runtime.browser = await runtime.playwright.chromium.launch({
+        executablePath: process.env.UPPER_UI_CHROMIUM_EXECUTABLE || undefined,
+      });
     } catch (error) {
       markNotRun(`chromium launch failed: ${error.message}`);
       return;
@@ -701,7 +697,9 @@ before(async () => {
     return;
   }
   try {
-    runtime.browser = await runtime.playwright.chromium.launch();
+    runtime.browser = await runtime.playwright.chromium.launch({
+      executablePath: process.env.UPPER_UI_CHROMIUM_EXECUTABLE || undefined,
+    });
   } catch (error) {
     markNotRun(`chromium launch failed: ${error.message}`);
     return;
@@ -894,17 +892,17 @@ fakeTest("prompts save independently and report their source", async (t) => {
   }
 });
 
-fakeTest("provider and channel saves flag the fields that need a reload", async (t) => {
+fakeTest("Host LLM inheritance and channel saves flag the fields that need a reload", async (t) => {
   if (!requireRuntime(t)) return;
   const fixture = createFixture();
   const { context, page } = await openFakePage(runtime.browser, fixture);
   try {
     await page.click("#tab-settings");
     await page.waitForSelector("#panel-settings:not([hidden])");
-    assert.equal(await page.locator("#field-routing-provider option").count(), 3);
+    assert.equal(await page.locator("#field-routing-provider, #field-generation-provider").count(), 0);
+    assert.match(await page.textContent("#model-source"), /AstrBot/);
     assert.equal(await page.locator('input[type="password"]').count(), 0);
 
-    await page.selectOption("#field-routing-provider", "prov-b");
     await page.fill("#field-port", "8790");
     await page.check("#field-upper-enabled");
     await page.click("#btn-save-settings");
@@ -912,8 +910,10 @@ fakeTest("provider and channel saves flag the fields that need a reload", async 
       document.getElementById("settings-save-state").textContent.includes("已保存"),
     );
 
-    assert.equal(fixture.settings.routing_provider_id, "prov-b");
     assert.equal(fixture.settings.control_port, 8790);
+    const savedSettings = fixture.requests.find((item) => item.endpoint === "upper/settings/save").body.settings;
+    assert.equal(Object.hasOwn(savedSettings, "routing_provider_id"), false);
+    assert.equal(Object.hasOwn(savedSettings, "generation_provider_id"), false);
     assert.equal(fixture.settings.upper_enabled, true);
     assert.equal(await page.locator("#reload-badge").isVisible(), true);
     const note = await page.textContent("#settings-save-state");
@@ -1203,13 +1203,15 @@ fakeTest("captures the operator walkthrough with its API assertions", async (t) 
 
     await wide.page.click("#tab-settings");
     await wide.page.waitForSelector("#panel-settings:not([hidden])");
-    await wide.page.selectOption("#field-routing-provider", "prov-b");
     await wide.page.fill("#field-port", "8790");
     await wide.page.click("#btn-save-settings");
     await wide.page.waitForFunction(() =>
       document.getElementById("settings-save-state").textContent.includes("已保存"),
     );
     assert.equal(fixture.settings.control_port, 8790);
+    const savedSettings = fixture.requests.find((item) => item.endpoint === "upper/settings/save").body.settings;
+    assert.equal(Object.hasOwn(savedSettings, "routing_provider_id"), false);
+    assert.equal(Object.hasOwn(savedSettings, "generation_provider_id"), false);
     const settingsRequest = fixture.requests.find((item) => item.endpoint === "upper/settings/save");
     await capture(wide.page, "06-settings.png", {
       area: "settings",

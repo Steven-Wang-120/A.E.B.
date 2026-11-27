@@ -33,7 +33,7 @@ class ContextHost(FakeHost):
     """Run real Context.llm_generate with concrete offline Host Providers."""
     def __init__(self, responses):
         from astrbot.core.provider.provider import Provider
-        super().__init__(responses)
+        super().__init__(responses, current="prov-main")
         owner = self
         class LocalProvider(Provider):
             def get_current_key(self): return "local"
@@ -45,7 +45,7 @@ class ContextHost(FakeHost):
                 if callable(item): item = item()
                 if isinstance(item, BaseException): raise item
                 return item
-        self.providers = {key: LocalProvider({"id":key}, {}) for key in ("prov-router", "prov-generator")}
+        self.providers = {key: LocalProvider({"id":key}, {}) for key in ("prov-main",)}
         async def get_provider(key): return self.providers.get(key)
         self.context = SimpleNamespace(provider_manager=SimpleNamespace(get_provider_by_id=get_provider))
     async def llm_generate(self, **kwargs):
@@ -171,8 +171,6 @@ class SystemAcceptanceTests(unittest.IsolatedAsyncioTestCase):
         ex = await self.real_ex()
         audio = await self.text_core()
         settings = self.aeb.components.settings_repository
-        settings.save({"routing_provider_id":"prov-router", "generation_provider_id":"prov-generator"},
-                      settings.load().revision)
         platform = []
         matrix, all_calls = [], []
         cases = [((.90,.04,.06),"speech_only"), ((.05,.90,.05),"action_only"),
@@ -208,7 +206,7 @@ class SystemAcceptanceTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(event.call_llm)
                 self.assertTrue(event.is_stopped())
                 self.assertEqual(len(host.calls),2,key)
-                self.assertEqual([c["chat_provider_id"] for c in host.calls],["prov-router","prov-generator"])
+                self.assertEqual([c["chat_provider_id"] for c in host.calls],["prov-main","prov-main"])
                 for call in host.calls:
                     self.assertFalse(call["stream"])
                     tools=call.get("func_tool") or call.get("tools")
@@ -348,18 +346,15 @@ class SystemAcceptanceTests(unittest.IsolatedAsyncioTestCase):
         cases=[("classify-timeout",Slow([]),1),
                ("generation-timeout",SlowGeneration([]),1),
                ("no-tool",FakeHost([probabilities(.05,.90,.05),response(text="private prose")]),1),
-               ("invalid-provider",FakeHost([]),1)]
+               ("invalid-provider",FakeHost([], current="does-not-exist"),1)]
         results=[]
         for key,host,rounds in cases:
-            if key=="invalid-provider":
-                settings.save({"routing_provider_id":"does-not-exist"},settings.load().revision)
             self.aeb.components.pipeline.models=UpperModels(host,max_rounds=rounds)
             event=self.onebot_event(key,key,public)
             await self.aeb.plugin.take_over_upper_input(event)
             self.assertTrue(event.get_extra("upper_error"),key)
             self.assertFalse(event.call_llm)
             results.append({"case":key,"error":event.get_extra("upper_error"),"calls":len(host.calls)})
-        settings.save({"routing_provider_id":""},settings.load().revision)
         entered,release=asyncio.Event(),asyncio.Event()
         class Late(FakeHost):
             async def llm_generate(self,**kwargs):

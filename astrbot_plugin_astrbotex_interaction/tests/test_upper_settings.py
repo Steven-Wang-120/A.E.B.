@@ -61,8 +61,6 @@ class DefaultTests(unittest.TestCase):
     def test_defaults_match_the_documented_schema(self):
         self.assertEqual(set(settings.DEFAULT_SETTINGS), {
             "upper_enabled",
-            "routing_provider_id",
-            "generation_provider_id",
             "routing_prompt",
             "planning_prompt",
             "control_enabled",
@@ -72,6 +70,17 @@ class DefaultTests(unittest.TestCase):
             "robot_id",
             "model_timeout_s",
         })
+
+    def test_legacy_model_overrides_are_ignored_and_cannot_be_saved(self):
+        keys = ("routing_provider_id", "generation_provider_id")
+        config = FakeConfig({key: "retired-provider" for key in keys})
+        repo = settings.SettingsRepository(config)
+        snapshot = repo.load()
+        for key in keys:
+            self.assertNotIn(key, snapshot.settings)
+            with self.assertRaises(settings.UpperSettingsError):
+                repo.save({key: "another-provider"}, snapshot.revision)
+        self.assertEqual(config.save_calls, 0)
 
     def test_old_channel_keys_are_left_alone(self):
         config = FakeConfig({"text_port": 8766, "audio_port": 8767, "vision_port": 8768})
@@ -87,11 +96,11 @@ class PartialSaveTests(unittest.TestCase):
         config = FakeConfig()
         repo = settings.SettingsRepository(config)
         first = repo.save(
-            {"routing_provider_id": "prov-a", "planning_prompt": "keep me"},
+            {"routing_prompt": "keep routing", "planning_prompt": "keep me"},
             repo.load().revision,
         )
         second = repo.save({"control_port": 9100}, first.revision)
-        self.assertEqual(second.settings["routing_provider_id"], "prov-a")
+        self.assertEqual(second.settings["routing_prompt"], "keep routing")
         self.assertEqual(second.settings["planning_prompt"], "keep me")
         self.assertEqual(second.settings["control_port"], 9100)
 
@@ -107,7 +116,6 @@ class PartialSaveTests(unittest.TestCase):
             "upper_enabled": "yes",
             "model_timeout_s": 0.0,
             "control_bind_host": "",
-            "routing_provider_id": "bad id with spaces",
             "robot_id": "../../etc",
         }
         for name, value in cases.items():
@@ -261,7 +269,6 @@ class ApplyScopeTests(unittest.TestCase):
         for name, value in (
             ("routing_prompt", "x"),
             ("planning_prompt", "y"),
-            ("routing_provider_id", "prov-b"),
             ("model_timeout_s", 12.0),
             ("upper_enabled", True),
         ):

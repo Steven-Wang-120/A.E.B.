@@ -101,8 +101,6 @@ class UpperPipeline:
         robot_id: str,
         peer_id: str,
         route_ref: str = "upper-control",
-        routing_provider_id: str = "",
-        generation_provider_id: str = "",
         active_control: Callable[[], bool] | None = None,
         alive: Callable[[], bool] | None = None,
         result_factory: Callable[..., Any] | None = None,
@@ -120,8 +118,6 @@ class UpperPipeline:
         self.peer_id = peer_id
         self.peer = peer_id.encode("utf-8")
         self.route_ref = route_ref
-        self.routing_provider_id = routing_provider_id
-        self.generation_provider_id = generation_provider_id
         self._active_control = active_control
         self._alive = alive
         self._result = result_factory or default_result
@@ -263,8 +259,6 @@ class UpperPipeline:
             catalog_snapshot = self.catalog.snapshot()
             prompt_snapshot = self.prompts.build(settings_snapshot, catalog_snapshot)
             values_snapshot = _field(settings_snapshot, "settings", settings_snapshot)
-            routing_provider_id = _field(values_snapshot, "routing_provider_id", self.routing_provider_id)
-            generation_provider_id = _field(values_snapshot, "generation_provider_id", self.generation_provider_id)
             models = self.models
             bind_turn = getattr(models, "for_turn", None)
             if callable(bind_turn):
@@ -279,7 +273,7 @@ class UpperPipeline:
         # Decide, then generate.  Both are private: no streaming, no side effects.
         try:
             probabilities = await models.classify(
-                values["input_text"], prompt_snapshot, routing_provider_id)
+                values["input_text"], prompt_snapshot)
         except Exception as exc:  # noqa: BLE001
             self._reject(record["input_key"], generation, "decision_error")
             self._emit("decision_error", error=str(exc))
@@ -301,7 +295,7 @@ class UpperPipeline:
 
         try:
             generated = await models.generate(
-                values["input_text"], route, prompt_snapshot, generation_provider_id)
+                values["input_text"], route, prompt_snapshot)
         except Exception as exc:  # noqa: BLE001
             self._reject(record["input_key"], generation, "generation_error")
             self._emit("generation_error", error=str(exc))

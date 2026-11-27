@@ -15,7 +15,6 @@ const bridge = window.AstrBotPluginPage;
 const ENDPOINT = {
   settings: "upper/settings",
   settingsSave: "upper/settings/save",
-  providers: "upper/providers",
   actions: "upper/actions",
   actionsSave: "upper/actions/save",
   actionsDelete: "upper/actions/delete",
@@ -70,7 +69,6 @@ const state = {
   context: null,
   tab: "actions",
   settings: null,
-  providers: null,
   actions: { records: [], revision: 0, catalogVersion: "", ex: null },
   prompts: null,
   plans: { items: [], nextCursor: null },
@@ -793,50 +791,9 @@ async function restorePrompt(kind) {
 
 /* ─────────────────────────────── settings ────────────────────────────── */
 
-function providerOptions(selectedId) {
-  const providers = (state.providers && state.providers.providers) || [];
-  const known = providers.map((item) => item.id);
-  const options = [{ value: "", label: "使用 Host 默认" }];
-  providers.forEach((item) => {
-    options.push({
-      value: item.id,
-      label: item.model ? `${item.name} · ${item.model}` : item.name || item.id,
-    });
-  });
-  if (selectedId && !known.includes(selectedId)) {
-    options.push({ value: selectedId, label: `${selectedId}（本机不存在）` });
-  }
-  return options;
-}
-
-function fillSelect(node, options, selectedId) {
-  node.textContent = "";
-  options.forEach((option) => {
-    const item = document.createElement("option");
-    item.value = option.value;
-    setText(item, option.label);
-    node.appendChild(item);
-  });
-  node.value = selectedId || "";
-  if (node.value !== (selectedId || "")) node.value = "";
-}
-
 function renderSettings() {
   if (!state.settings) return;
   const values = state.settings.settings;
-  const providers = state.providers || { providers: [], selected: {}, stale: [] };
-
-  fillSelect(
-    $("field-routing-provider"),
-    providerOptions(values.routing_provider_id),
-    values.routing_provider_id || "",
-  );
-  fillSelect(
-    $("field-generation-provider"),
-    providerOptions(values.generation_provider_id),
-    values.generation_provider_id || "",
-  );
-
   $("field-timeout").value = values.model_timeout_s;
   $("field-upper-enabled").checked = values.upper_enabled === true;
   $("field-control-enabled").checked = values.control_enabled === true;
@@ -844,16 +801,6 @@ function renderSettings() {
   $("field-port").value = values.control_port;
   $("field-peer").value = values.control_peer_id || "";
   $("field-robot").value = values.robot_id || "";
-
-  const stale = providers.stale || [];
-  const staleNote = $("provider-stale");
-  staleNote.hidden = stale.length === 0;
-  setText(
-    staleNote,
-    stale.length
-      ? `这些 Provider 在本机已不存在：${stale.join("、")}。请重新选择，否则模型调用会失败。`
-      : "",
-  );
 
   const runtime = state.settings.runtime || {};
   setText(
@@ -872,8 +819,6 @@ function collectSettings() {
   return {
     upper_enabled: $("field-upper-enabled").checked,
     control_enabled: $("field-control-enabled").checked,
-    routing_provider_id: $("field-routing-provider").value,
-    generation_provider_id: $("field-generation-provider").value,
     control_bind_host: $("field-bind-host").value.trim(),
     control_port: Number($("field-port").value),
     control_peer_id: $("field-peer").value.trim(),
@@ -1134,15 +1079,6 @@ async function loadSettings({ quiet = false } = {}) {
   return result;
 }
 
-async function loadProviders() {
-  const result = await apiGet(ENDPOINT.providers);
-  if (result.ok) {
-    state.providers = result.data;
-    if (state.settings) renderSettings();
-  }
-  return result;
-}
-
 async function loadActions() {
   const result = await apiGet(ENDPOINT.actions);
   if (!result.ok) {
@@ -1201,7 +1137,7 @@ async function refreshAll() {
   main.inert = true;
   main.setAttribute("aria-busy", "true");
   try {
-    await Promise.all([loadSettings(), loadProviders(), loadActions(), loadPrompts(), loadPlans()]);
+    await Promise.all([loadSettings(), loadActions(), loadPrompts(), loadPlans()]);
   } finally {
     main.inert = false;
     main.removeAttribute("aria-busy");

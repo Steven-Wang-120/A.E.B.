@@ -5,18 +5,6 @@
     "default": false,
     "hint": "关闭时保持原有三通道、普通聊天与旧任务规划行为不变。"
   },
-  "routing_provider_id": {
-    "description": "三分类决策模型 Provider ID",
-    "type": "string",
-    "default": "",
-    "hint": "填写本机已配置的聊天 Provider ID；留空表示使用 Host 默认会话模型。此处不保存任何密钥。"
-  },
-  "generation_provider_id": {
-    "description": "内容生成模型 Provider ID",
-    "type": "string",
-    "default": "",
-    "hint": "用于生成公开回复与执行段落；留空表示与决策模型相同。此处不保存任何密钥。"
-  },
   "routing_prompt": {
     "description": "公共路由规范覆盖",
     "type": "text",
@@ -63,7 +51,7 @@
     "description": "模型调用超时（秒）",
     "type": "float",
     "default": 30.0,
-    "hint": "决策与生成模型单次调用的时间预算，范围 1..600。"
+    "hint": "意图分类与内容生成均使用 AstrBot 当前会话配置的 LLM；每个阶段的时间预算，范围 1..600。"
   },
   "jetmax_enabled": {
     "type": "bool",
