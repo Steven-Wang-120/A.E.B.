@@ -122,12 +122,11 @@ class ScriptedModels:
         self.classify_calls: list[str] = []
         self.generate_calls: list[tuple[str, str]] = []
 
-    async def classify(self, text: str, prompt_snapshot: Any, provider_id: str = "") -> dict:
+    async def classify(self, text: str, prompt_snapshot: Any) -> dict:
         self.classify_calls.append(text)
         return dict(self.script[text]["probabilities"])
 
-    async def generate(self, text: str, route: str, prompt_snapshot: Any,
-                       provider_id: str = "") -> Any:
+    async def generate(self, text: str, route: str, prompt_snapshot: Any) -> Any:
         self.generate_calls.append((text, route))
         plan = self.script[text]
         return SimpleNamespace(
@@ -458,16 +457,16 @@ class UpperStackAcceptanceTests(unittest.IsolatedAsyncioTestCase):
         calls = []
         classify, generate = self.models.classify, self.models.generate
 
-        async def record_classify(text, prompt, provider_id=""):
+        async def record_classify(text, prompt):
             calls.append((text, "routing", prompt.routing_prompt))
             if text == "inflight":
                 classify_started.set()
                 await release.wait()
-            return await classify(text, prompt, provider_id)
+            return await classify(text, prompt)
 
-        async def record_generate(text, route, prompt, provider_id=""):
+        async def record_generate(text, route, prompt):
             calls.append((text, "generation", prompt.planning_prompt))
-            return await generate(text, route, prompt, provider_id)
+            return await generate(text, route, prompt)
 
         self.models.classify, self.models.generate = record_classify, record_generate
         first = asyncio.create_task(self.deliver("inflight", plan_speech("first reply")))

@@ -39,16 +39,16 @@ class FakeModels:
         self.classify_calls: list[dict] = []
         self.generate_calls: list[dict] = []
 
-    async def classify(self, input_text, prompt_snapshot, provider_id):
-        self.classify_calls.append({"input_text": input_text, "provider_id": provider_id,
+    async def classify(self, input_text, prompt_snapshot):
+        self.classify_calls.append({"input_text": input_text,
                                     "stream": False, "prompt": prompt_snapshot})
         if self.classify_error:
             raise self.classify_error
         return dict(self.probabilities)
 
-    async def generate(self, input_text, route, prompt_snapshot, provider_id):
+    async def generate(self, input_text, route, prompt_snapshot):
         self.generate_calls.append({"input_text": input_text, "route": route,
-                                    "provider_id": provider_id, "stream": False,
+                                    "stream": False,
                                     "prompt": prompt_snapshot})
         if self.generate_error:
             raise self.generate_error
