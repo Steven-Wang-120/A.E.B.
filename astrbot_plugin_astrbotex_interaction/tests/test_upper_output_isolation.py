@@ -65,11 +65,11 @@ class FakeModels:
         self.classify_calls = 0
         self.generate_calls = 0
 
-    async def classify(self, input_text, prompt_snapshot, provider_id):
+    async def classify(self, input_text, prompt_snapshot):
         self.classify_calls += 1
         return dict(self.probabilities)
 
-    async def generate(self, input_text, route, prompt_snapshot, provider_id):
+    async def generate(self, input_text, route, prompt_snapshot):
         self.generate_calls += 1
         return {"public_text": self.public_text, "segments": self.segments,
                 "send_count": self.send_count}

@@ -807,6 +807,7 @@ fakeTest("overview shows actual data, opens recent plans and supports keyboard n
     await setTheme(page, "dark");
     await page.screenshot({ path: path.join(ARTIFACT_DIR, "11-overview-dark.png"), fullPage: true });
     await page.setViewportSize(VIEWPORT_NARROW);
+    await page.waitForSelector(".tabs[aria-orientation=horizontal]");
     assert.ok((await horizontalOverflow(page)) <= 1);
     await page.screenshot({ path: path.join(ARTIFACT_DIR, "12-overview-mobile.png"), fullPage: true });
     assert.equal(await page.getAttribute(".tabs", "aria-orientation"), "horizontal");
@@ -814,6 +815,7 @@ fakeTest("overview shows actual data, opens recent plans and supports keyboard n
     await page.waitForSelector("#record-detail:not([hidden])");
     assert.equal(await page.textContent("#record-detail-title"), "plan-1");
     await page.setViewportSize(VIEWPORT_WIDE);
+    await page.waitForSelector(".tabs[aria-orientation=vertical]");
     assert.equal(await page.getAttribute(".tabs", "aria-orientation"), "vertical");
     await page.focus("#tab-overview");
     await page.keyboard.press("ArrowDown");
