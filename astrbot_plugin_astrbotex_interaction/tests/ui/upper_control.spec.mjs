@@ -540,6 +540,10 @@ async function openFakePage(browser, fixture, options = {}) {
     return chip && chip.textContent.trim() !== "rev —";
   });
   if (options.waitUntilReady !== false) await page.waitForSelector("#btn-refresh:not([disabled])");
+  if (options.initialPanel !== "overview") {
+    await page.click(`#tab-${options.initialPanel || "actions"}`);
+    await page.waitForSelector(`#panel-${options.initialPanel || "actions"}:not([hidden])`);
+  }
   return { context, page, errors };
 }
 
@@ -589,6 +593,8 @@ async function openRealHostPage(browser) {
   const url = `${process.env.UPPER_HOST_URL.replace(/\/$/, "")}/#/plugin-page/${PLUGIN_NAME}/upper-control`;
   await page.goto(url, { waitUntil: "domcontentloaded" });
   const frame = await waitRealHostFrame(page);
+  await frame.click("#tab-actions");
+  await frame.waitForSelector("#panel-actions:not([hidden])");
   return { context, page, frame, errors, requests };
 }
 
@@ -599,9 +605,19 @@ async function setTheme(page, theme) {
 }
 
 async function horizontalOverflow(page) {
-  return page.evaluate(
+  const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
+  if (overflow > 1) {
+    console.log("Layout overflow:", JSON.stringify(await page.evaluate(() => {
+      const width = document.documentElement.clientWidth;
+      return Array.from(document.querySelectorAll("body *"))
+        .filter((node) => node.getBoundingClientRect().right > width + 1)
+        .slice(0, 18).map((node) => ({ node: node.id || node.className?.baseVal || node.className || node.tagName,
+          right: Math.round(node.getBoundingClientRect().right), width: Math.round(node.getBoundingClientRect().width) }));
+    })));
+  }
+  return overflow;
 }
 
 async function newActionDraft(page) {
@@ -750,12 +766,12 @@ fakeTest("late initial reads keep editing locked until every draft is loaded", a
   }
 });
 
-fakeTest("boots with four areas and the runtime status chips", async (t) => {
+fakeTest("boots with five workspace areas and the runtime status chips", async (t) => {
   if (!requireRuntime(t)) return;
   const fixture = createFixture();
   const { context, page, errors } = await openFakePage(runtime.browser, fixture);
   try {
-    assert.equal(await page.locator(".tab").count(), 4);
+    assert.equal(await page.locator(".tab").count(), 5);
     assert.equal(await page.textContent("#status-revision"), "rev 1");
     assert.match(await page.textContent("#status-ex-text"), /EX 离线/);
     assert.match(await page.textContent("#status-control-text"), /通道/);
@@ -764,6 +780,111 @@ fakeTest("boots with four areas and the runtime status chips", async (t) => {
   } finally {
     await context.close();
   }
+});
+
+fakeTest("overview shows actual data, opens recent plans and supports keyboard navigation", async (t) => {
+  if (!requireRuntime(t)) return;
+  const fixture = createFixture();
+  fixture.settings.robot_id = "robot-a";
+  fixture.settings.control_peer_id = "ex-peer-a";
+  fixture.records.push(...[true, false].map((enabled, index) => ({
+    action_ref: `aeb-overview-${index}`, action_id: null, level: "skill", name: `技能 ${index}`,
+    description: "测试目录", parameters: [], usage_stages: [], skill_markdown: "# 技能", enabled, revision: 1,
+  })));
+  const { context, page, errors } = await openFakePage(runtime.browser, fixture, { initialPanel: "overview" });
+  try {
+    assert.equal(await page.isVisible("#panel-overview"), true);
+    assert.equal(await page.textContent("#overview-actions-value"), "2");
+    assert.match(await page.textContent("#overview-actions-note"), /1 项/);
+    assert.equal(await page.textContent("#overview-prompts-value"), "2");
+    assert.equal(await page.textContent("#overview-records-value"), "1");
+    assert.equal(await page.textContent("#overview-robot"), "robot-a");
+    assert.equal(await page.textContent("#overview-peer"), "ex-peer-a");
+    assert.match(await page.textContent("#overview-ex-status"), /离线/);
+    assert.equal(fixture.requests.filter((request) => request.method === "POST").length, 0);
+    fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
+    await page.screenshot({ path: path.join(ARTIFACT_DIR, "10-overview-light.png"), fullPage: true });
+    await setTheme(page, "dark");
+    await page.screenshot({ path: path.join(ARTIFACT_DIR, "11-overview-dark.png"), fullPage: true });
+    await page.setViewportSize(VIEWPORT_NARROW);
+    assert.ok((await horizontalOverflow(page)) <= 1);
+    await page.screenshot({ path: path.join(ARTIFACT_DIR, "12-overview-mobile.png"), fullPage: true });
+    assert.equal(await page.getAttribute(".tabs", "aria-orientation"), "horizontal");
+    await page.locator(".recent-plan").click();
+    await page.waitForSelector("#record-detail:not([hidden])");
+    assert.equal(await page.textContent("#record-detail-title"), "plan-1");
+    await page.setViewportSize(VIEWPORT_WIDE);
+    assert.equal(await page.getAttribute(".tabs", "aria-orientation"), "vertical");
+    await page.focus("#tab-overview");
+    await page.keyboard.press("ArrowDown");
+    await page.waitForSelector("#panel-actions:not([hidden])");
+    assert.equal(await page.getAttribute("#tab-actions", "aria-selected"), "true");
+    await page.keyboard.press("End");
+    await page.waitForSelector("#panel-records:not([hidden])");
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+fakeTest("focused prompt editing preserves drafts and uses the existing save contract", async (t) => {
+  if (!requireRuntime(t)) return;
+  const fixture = createFixture();
+  const { context, page, errors } = await openFakePage(runtime.browser, fixture);
+  try {
+    await page.click("#tab-prompts");
+    const original = await page.inputValue("#prompt-routing");
+    await page.click('[data-role="expand"][data-kind="routing"]');
+    await page.waitForSelector("#prompt-dialog[open]");
+    assert.equal(await page.inputValue("#prompt-expanded"), original);
+    const draft = "# 路由规范\n先确认目标，再生成自然语言步骤。\n<img src=x onerror=alert(1)>";
+    await page.fill("#prompt-expanded", draft);
+    await page.screenshot({ path: path.join(ARTIFACT_DIR, "13-focused-prompt.png") });
+    await page.keyboard.press("Escape");
+    assert.equal(await page.isVisible("#prompt-dialog"), false);
+    assert.equal(await page.inputValue("#prompt-routing"), draft);
+    assert.match(await page.textContent('[data-prompt-state="routing"]'), /未保存/);
+    assert.equal(fixture.requests.filter((request) => request.method === "POST").length, 0);
+    await page.click('[data-role="save"][data-kind="routing"]');
+    await page.waitForFunction(() => document.getElementById("toast").textContent.includes("路由规范已保存"));
+    const request = fixture.requests.find((item) => item.endpoint === "upper/prompts/save");
+    assert.equal(request.body.content, draft);
+    await page.setViewportSize(VIEWPORT_NARROW);
+    await page.click('[data-role="expand"][data-kind="routing"]');
+    const bounds = await page.locator("#prompt-dialog").boundingBox();
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= VIEWPORT_NARROW.width);
+    await page.fill("#prompt-expanded", "移动端草稿");
+    await page.click("#prompt-editor-done");
+    assert.equal(await page.inputValue("#prompt-routing"), "移动端草稿");
+    await page.click("#btn-refresh");
+    await page.waitForSelector("#confirm-dialog[open]");
+    await page.click("#confirm-cancel");
+    assert.equal(await page.inputValue("#prompt-routing"), "移动端草稿");
+    await page.click("#tab-overview");
+    await page.waitForSelector("#confirm-dialog[open]");
+    assert.equal(await page.textContent("#confirm-ok"), "保留草稿并切换");
+    await page.click("#confirm-ok");
+    await page.waitForSelector("#panel-overview:not([hidden])");
+    await page.click("#tab-prompts");
+    assert.equal(await page.inputValue("#prompt-routing"), "移动端草稿");
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+fakeTest("overview marks failed reads unavailable and recovers on refresh", async (t) => {
+  if (!requireRuntime(t)) return;
+  const fixture = createFixture();
+  fail(fixture, "upper/actions", 503, "dependency_unavailable");
+  fail(fixture, "upper/plans", 503, "dependency_unavailable");
+  const { context, page } = await openFakePage(runtime.browser, fixture, { initialPanel: "overview" });
+  try {
+    assert.equal(await page.textContent("#overview-actions-value"), "—");
+    assert.equal(await page.textContent("#overview-records-value"), "—");
+    assert.equal(await page.textContent("#sync-state"), "部分数据未更新");
+    assert.notEqual(await page.getAttribute("#overview-ex-status", "data-state"), "ok");
+    await page.click("#btn-refresh");
+    await page.waitForFunction(() => document.getElementById("overview-records-value").textContent === "1");
+    assert.equal(await page.textContent("#overview-actions-value"), "0");
+    assert.equal(fixture.requests.filter((request) => request.method === "POST").length, 0);
+  } finally { await context.close(); }
 });
 
 fakeTest("creates an action, saves it, and it survives a reload", async (t) => {
@@ -1074,7 +1195,7 @@ fakeTest("records show delivery phases without claiming execution", async (t) =>
     );
     assert.match(await page.textContent("#panel-records .panel-intro"), /不代表执行完成/);
     assert.equal(await page.locator("#record-detail button").count(), 0);
-    assert.equal(await page.locator("#panel-records button:visible").count(), 0);
+    assert.equal(await page.locator("#panel-records button:visible:not(.record-open)").count(), 0);
 
     // The sentinel text stays inside the local records area.
     const outside = await page.evaluate(() => {

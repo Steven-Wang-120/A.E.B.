@@ -3,97 +3,50 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>上位控制</title>
+    <title>AEB 控制台</title>
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
     <a class="skip-link" href="#main">跳到主要内容</a>
 
-    <header class="page-head">
-      <div class="head-text">
-        <h1 data-i18n="pages.upper-control.title">上位控制</h1>
-        <p class="sub" data-i18n="pages.upper-control.subtitle">
-          动作目录、公共提示词、模型与通道设置、本地下发记录
-        </p>
-      </div>
-      <div class="head-status">
-        <span class="chip" id="status-control" data-state="unknown" title="control 通道状态">
-          <span class="dot" aria-hidden="true"></span>
-          <span id="status-control-text">通道未知</span>
-        </span>
-        <span class="chip" id="status-ex" data-state="unknown" title="EX 能力快照">
-          <span class="dot" aria-hidden="true"></span>
-          <span id="status-ex-text">EX 未知</span>
-        </span>
-        <span class="chip chip-quiet" id="status-revision">rev —</span>
-        <button type="button" class="btn btn-ghost" id="btn-refresh" disabled>
-          <span data-i18n="pages.upper-control.refresh">刷新</span>
-        </button>
-      </div>
-    </header>
-
-    <div class="banner" id="banner" role="alert" hidden>
-      <p class="banner-text" id="banner-text"></p>
-      <div class="banner-actions">
-        <button type="button" class="btn btn-primary" id="banner-primary" hidden></button>
-        <button type="button" class="btn" id="banner-secondary" hidden></button>
-        <button type="button" class="btn btn-ghost" id="banner-dismiss">
-          <span data-i18n="pages.upper-control.dismiss">关闭</span>
-        </button>
-      </div>
-    </div>
-
-    <nav class="tabs" role="tablist" aria-label="上位控制分区">
-      <button
-        type="button"
-        role="tab"
-        id="tab-actions"
-        class="tab"
-        aria-controls="panel-actions"
-        aria-selected="true"
-        data-panel="actions"
-      >
-        <span data-i18n="pages.upper-control.tab.actions">动作目录</span>
-      </button>
-      <button
-        type="button"
-        role="tab"
-        id="tab-prompts"
-        class="tab"
-        aria-controls="panel-prompts"
-        aria-selected="false"
-        tabindex="-1"
-        data-panel="prompts"
-      >
-        <span data-i18n="pages.upper-control.tab.prompts">公共提示词</span>
-      </button>
-      <button
-        type="button"
-        role="tab"
-        id="tab-settings"
-        class="tab"
-        aria-controls="panel-settings"
-        aria-selected="false"
-        tabindex="-1"
-        data-panel="settings"
-      >
-        <span data-i18n="pages.upper-control.tab.settings">模型与通道</span>
-      </button>
-      <button
-        type="button"
-        role="tab"
-        id="tab-records"
-        class="tab"
-        aria-controls="panel-records"
-        aria-selected="false"
-        tabindex="-1"
-        data-panel="records"
-      >
-        <span data-i18n="pages.upper-control.tab.records">下发记录</span>
-      </button>
-    </nav>
-
-    <main id="main" inert aria-busy="true">
+<svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><symbol id="icon-bridge" viewBox="0 0 24 24"><path d="M4 17V9l8-5 8 5v8l-8 5-8-5Z"/><path d="m4 9 8 5 8-5M12 14v8M8 6.5l8 5v8"/></symbol><symbol id="icon-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol><symbol id="icon-cube" viewBox="0 0 24 24"><path d="m12 3 9 5v8l-9 5-9-5V8l9-5Z"/><path d="m3 8 9 5 9-5M12 13v8m-4.5-15.5 9 5"/></symbol><symbol id="icon-document" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></symbol><symbol id="icon-settings" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="8" cy="7" r="3"/><circle cx="16" cy="17" r="3"/></symbol><symbol id="icon-history" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.8 7M3 4v7h7M12 7v5l3 2"/></symbol><symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol><symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></symbol><symbol id="icon-link" viewBox="0 0 24 24"><path d="m10 13 4-4m-6 7-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2 1 1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0"/></symbol><symbol id="icon-spark" viewBox="0 0 24 24"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3Z"/></symbol><symbol id="icon-expand" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></symbol><symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol><symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol><symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol></svg>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="AEB 工作空间">
+        <div class="brand"><div class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#icon-bridge"></use></svg></div><div><strong>AEB<span class="brand-period">.</span></strong><span class="brand-caption">AstrBot EX Bridge</span></div></div>
+        <div class="sidebar-label">工作空间</div>
+        <nav class="tabs" role="tablist" aria-label="AEB 功能分区" aria-orientation="vertical"><button type="button" role="tab" id="tab-overview" class="tab" aria-controls="panel-overview" aria-selected="true" tabindex="0" data-panel="overview"><svg class="icon" aria-hidden="true"><use href="#icon-grid"></use></svg><span>概览</span></button>
+<button type="button" role="tab" id="tab-actions" class="tab" aria-controls="panel-actions" aria-selected="false" tabindex="-1" data-panel="actions"><svg class="icon" aria-hidden="true"><use href="#icon-cube"></use></svg><span>动作目录</span><span class="nav-count" id="nav-action-count">—</span></button>
+<button type="button" role="tab" id="tab-prompts" class="tab" aria-controls="panel-prompts" aria-selected="false" tabindex="-1" data-panel="prompts"><svg class="icon" aria-hidden="true"><use href="#icon-document"></use></svg><span>提示词规范</span></button>
+<button type="button" role="tab" id="tab-settings" class="tab" aria-controls="panel-settings" aria-selected="false" tabindex="-1" data-panel="settings"><svg class="icon" aria-hidden="true"><use href="#icon-settings"></use></svg><span>连接设置</span></button>
+<button type="button" role="tab" id="tab-records" class="tab" aria-controls="panel-records" aria-selected="false" tabindex="-1" data-panel="records"><svg class="icon" aria-hidden="true"><use href="#icon-history"></use></svg><span>计划记录</span></button></nav>
+        <div class="sidebar-footer"><div class="host-indicator"><span class="dot"></span>运行于 AstrBot</div><p><svg class="icon" aria-hidden="true"><use href="#icon-sun"></use></svg> 深浅外观跟随宿主</p></div>
+      </aside>
+      <div class="workspace">
+        <header class="topbar">
+          <div class="breadcrumb"><span>AEB 控制台</span><span class="breadcrumb-separator">/</span><span id="breadcrumb-current">概览</span></div>
+          <div class="head-status">
+            <span class="chip" id="status-control" data-state="unknown" title="control 通道状态"><span class="dot" aria-hidden="true"></span><span id="status-control-text">通道未知</span></span>
+            <span class="chip" id="status-ex" data-state="unknown" title="EX 能力快照"><span class="dot" aria-hidden="true"></span><span id="status-ex-text">EX 未知</span></span>
+            <button type="button" class="btn btn-refresh" id="btn-refresh" disabled>刷新</button>
+          </div>
+        </header>
+        <div class="page-head"><div class="head-text"><div class="eyebrow">WORKSPACE <span class="eyebrow-dot">·</span> ASTRBOT EX</div><h1 id="page-title">工作概览</h1><p class="sub" id="page-description">连接状态、编排配置与最近的本地计划。</p></div><div class="page-meta"><span id="sync-state">正在同步工作空间</span><span class="chip chip-quiet" id="status-revision">rev —</span></div></div>
+        <div class="banner" id="banner" role="alert" hidden><p class="banner-text" id="banner-text"></p><div class="banner-actions"><button type="button" class="btn btn-primary" id="banner-primary" hidden></button><button type="button" class="btn" id="banner-secondary" hidden></button><button type="button" class="btn btn-ghost" id="banner-dismiss">关闭</button></div></div>
+        <main id="main" inert aria-busy="true">
+          <section id="panel-overview" class="panel" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
+            <article class="welcome-card"><div class="welcome-copy"><span class="welcome-label">AEB WORKSPACE</span><h2>连接对话与行动</h2><p>维护动作与规范，让 AstrBot 按照你的配置与 EX 协作。</p><button type="button" class="btn btn-primary" data-go="settings">管理连接 <svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg></button></div><div class="bridge-visual" aria-label="AstrBot 经 AEB 连接 EX"><div class="bridge-node"><svg class="icon" aria-hidden="true"><use href="#icon-spark"></use></svg><span>AstrBot</span></div><span class="bridge-line"></span><div class="bridge-node bridge-node-main"><svg class="icon" aria-hidden="true"><use href="#icon-bridge"></use></svg><span>AEB</span></div><span class="bridge-line"></span><div class="bridge-node"><svg class="icon" aria-hidden="true"><use href="#icon-cube"></use></svg><span>EX</span></div></div></article>
+            <div class="stat-grid">
+              <article class="stat-card"><span class="stat-icon"><svg class="icon" aria-hidden="true"><use href="#icon-cube"></use></svg></span><span class="stat-label">动作条目</span><strong id="overview-actions-value">—</strong><span class="stat-note" id="overview-actions-note">等待目录数据</span></article>
+              <article class="stat-card"><span class="stat-icon stat-icon-blue"><svg class="icon" aria-hidden="true"><use href="#icon-document"></use></svg></span><span class="stat-label">规范文档</span><strong id="overview-prompts-value">—</strong><span class="stat-note">路由规范与编排规范</span></article>
+              <article class="stat-card"><span class="stat-icon stat-icon-violet"><svg class="icon" aria-hidden="true"><use href="#icon-history"></use></svg></span><span class="stat-label">已载入计划</span><strong id="overview-records-value">—</strong><span class="stat-note" id="overview-records-note">本地计划与投递记录</span></article>
+              <article class="stat-card"><span class="stat-icon stat-icon-teal"><svg class="icon" aria-hidden="true"><use href="#icon-settings"></use></svg></span><span class="stat-label">上位编排</span><strong class="stat-word" id="overview-upper-value">—</strong><span class="stat-note">按配置接收新的输入</span></article>
+            </div>
+            <div class="overview-grid">
+              <article class="card connection-card"><header class="card-head"><div><h2 class="card-title">连接状态</h2><p class="hint">各项状态独立显示</p></div><svg class="icon muted-icon" aria-hidden="true"><use href="#icon-link"></use></svg></header><div class="connection-row"><span class="connection-name">Control 通道</span><span class="badge" id="overview-channel-status">未知</span></div><div class="connection-row"><span class="connection-name">EX 能力目录</span><span class="badge" id="overview-ex-status">未知</span></div><div class="connection-row"><span class="connection-name">生成模型</span><span class="connection-value">跟随 AstrBot 当前会话</span></div><div class="connection-target"><div><span>目标机器人</span><strong class="mono" id="overview-robot">尚未配置</strong></div><div><span>可信连接</span><strong class="mono" id="overview-peer">尚未配置</strong></div></div><button type="button" class="text-link" data-go="settings">查看连接设置 <svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg></button></article>
+              <article class="card"><header class="card-head"><div><h2 class="card-title">常用入口</h2><p class="hint">配置、编辑与查看</p></div></header><div class="quick-links"><button type="button" class="quick-link" data-go="actions"><span class="quick-icon"><svg class="icon" aria-hidden="true"><use href="#icon-cube"></use></svg></span><span><strong>维护动作目录</strong><small>动作说明、参数与技能内容</small></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg></button><button type="button" class="quick-link" data-go="prompts"><span class="quick-icon blue"><svg class="icon" aria-hidden="true"><use href="#icon-document"></use></svg></span><span><strong>编辑提示词规范</strong><small>查看全文，分别保存与恢复默认</small></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg></button><button type="button" class="quick-link" data-go="records"><span class="quick-icon violet"><svg class="icon" aria-hidden="true"><use href="#icon-history"></use></svg></span><span><strong>查看计划记录</strong><small>已发前缀、未发后缀与投递状态</small></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg></button></div></article>
+            </div>
+            <article class="card recent-card"><header class="card-head"><div><h2 class="card-title">最近计划</h2><p class="hint">投递记录不代表动作执行完成</p></div><button type="button" class="text-link" data-go="records">查看全部 <svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg></button></header><div id="overview-recent" class="recent-list"></div><p class="empty" id="overview-recent-empty">还没有本地计划记录。</p></article>
+          </section>
       <!-- ── 动作目录 ─────────────────────────────────────────────── -->
       <section
         id="panel-actions"
@@ -101,17 +54,18 @@
         role="tabpanel"
         aria-labelledby="tab-actions"
         tabindex="0"
+        hidden
       >
         <div class="split">
           <div class="list-col">
-            <div class="list-tools">
+            <div class="list-tools"><div class="list-heading"><h2>动作列表</h2><span class="badge badge-quiet" id="action-count">0 项</span></div>
               <div class="field">
                 <label class="label" for="action-search">搜索</label>
                 <input
                   type="search"
                   id="action-search"
                   class="input"
-                  placeholder="名称、简介或 action_id"
+                  placeholder="搜索动作名称、说明或 ID"
                   autocomplete="off"
                 />
               </div>
@@ -120,17 +74,17 @@
                   全部
                 </button>
                 <button type="button" class="chip-toggle" data-level="primitive" aria-pressed="false">
-                  primitive
+                  原子动作
                 </button>
                 <button type="button" class="chip-toggle" data-level="basic" aria-pressed="false">
-                  basic
+                  基础动作
                 </button>
                 <button type="button" class="chip-toggle" data-level="skill" aria-pressed="false">
-                  skill
+                  技能说明
                 </button>
               </div>
               <button type="button" class="btn btn-primary btn-block" id="btn-new-action">
-                新增动作
+                <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> 新增动作
               </button>
             </div>
             <ul class="action-list" id="action-list" aria-label="动作条目"></ul>
@@ -138,9 +92,7 @@
           </div>
 
           <div class="editor-col">
-            <p class="empty" id="editor-empty">
-              从左侧选择一个条目，或点击“新增动作”创建草稿。
-            </p>
+            <div class="editor-placeholder" id="editor-empty"><span class="placeholder-icon"><svg class="icon" aria-hidden="true"><use href="#icon-cube"></use></svg></span><h2>从一个动作开始</h2><p>选择左侧条目查看详情，或新增动作整理你的编排能力。</p><span class="placeholder-note">动作说明 · 参数 · Skill Markdown</span></div>
 
             <form id="action-form" class="editor" novalidate hidden>
               <div class="editor-head">
@@ -256,7 +208,7 @@
                 <pre class="preview" id="preview-skill" hidden aria-label="Skill 内容预览"></pre>
               </div>
 
-              <div class="field field-inline">
+              <div class="field field-inline switch-field">
                 <input type="checkbox" id="field-enabled" class="checkbox" />
                 <label class="label-inline" for="field-enabled">启用该条目</label>
               </div>
@@ -291,17 +243,17 @@
         <div class="prompt-grid">
           <article class="card" data-kind="routing">
             <header class="card-head">
-              <h2 class="card-title">路由规范</h2>
+              <div><h2 class="card-title">路由规范</h2><p class="hint">决定何时回复、何时编排行动</p></div>
               <span class="badge" data-role="source" data-state="builtin">默认</span>
             </header>
             <p class="hint" data-role="meta">—</p>
-            <label class="label" for="prompt-routing">规范内容</label>
+            <div class="code-toolbar"><label class="label" for="prompt-routing">规范内容 <span class="code-format">MARKDOWN</span></label><button type="button" class="btn btn-ghost btn-compact" data-role="expand" data-kind="routing"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg> 专注编辑</button></div>
             <textarea
               id="prompt-routing"
               class="input textarea mono tall"
               rows="12"
               spellcheck="false"
-            ></textarea>
+            ></textarea><div class="editor-status"><span data-prompt-state="routing">已同步</span><span data-prompt-count="routing">0 字符</span></div>
             <div class="card-actions">
               <button type="button" class="btn btn-primary" data-role="save" data-kind="routing">
                 保存
@@ -318,17 +270,17 @@
 
           <article class="card" data-kind="planning">
             <header class="card-head">
-              <h2 class="card-title">编排规范</h2>
+              <div><h2 class="card-title">编排规范</h2><p class="hint">约束回复内容与自然语言步骤</p></div>
               <span class="badge" data-role="source" data-state="builtin">默认</span>
             </header>
             <p class="hint" data-role="meta">—</p>
-            <label class="label" for="prompt-planning">规范内容</label>
+            <div class="code-toolbar"><label class="label" for="prompt-planning">规范内容 <span class="code-format">MARKDOWN</span></label><button type="button" class="btn btn-ghost btn-compact" data-role="expand" data-kind="planning"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg> 专注编辑</button></div>
             <textarea
               id="prompt-planning"
               class="input textarea mono tall"
               rows="12"
               spellcheck="false"
-            ></textarea>
+            ></textarea><div class="editor-status"><span data-prompt-state="planning">已同步</span><span data-prompt-count="planning">0 字符</span></div>
             <div class="card-actions">
               <button type="button" class="btn btn-primary" data-role="save" data-kind="planning">
                 保存
@@ -357,10 +309,10 @@
         <form id="settings-form" class="settings-grid" novalidate>
           <article class="card">
             <header class="card-head">
-              <h2 class="card-title">模型</h2>
+              <div class="card-title-with-icon"><svg class="icon" aria-hidden="true"><use href="#icon-spark"></use></svg><h2 class="card-title">会话模型</h2></div>
             </header>
             <div class="field">
-              <p class="label">使用 AstrBot 的 LLM</p>
+              <div class="model-source-label"><span class="model-source-icon"><svg class="icon" aria-hidden="true"><use href="#icon-spark"></use></svg></span><div><strong>跟随 AstrBot</strong><span>当前会话的 LLM</span></div><span class="badge">宿主配置</span></div>
               <p class="hint" id="model-source">
                 意图分类、回复与动作编排均使用 AstrBot 当前会话配置的 LLM。切换模型请在 AstrBot 中设置。
               </p>
@@ -374,14 +326,14 @@
 
           <article class="card">
             <header class="card-head">
-              <h2 class="card-title">通道</h2>
+              <div class="card-title-with-icon"><svg class="icon" aria-hidden="true"><use href="#icon-link"></use></svg><h2 class="card-title">连接配置</h2></div>
               <span class="badge badge-quiet" id="reload-badge" hidden>重载后生效</span>
             </header>
-            <div class="field field-inline">
+            <div class="field field-inline switch-field">
               <input type="checkbox" id="field-upper-enabled" class="checkbox" />
               <label class="label-inline" for="field-upper-enabled">启用上位控制</label>
             </div>
-            <div class="field field-inline">
+            <div class="field field-inline switch-field">
               <input type="checkbox" id="field-control-enabled" class="checkbox" />
               <label class="label-inline" for="field-control-enabled">启用独立 control 通道</label>
             </div>
@@ -426,14 +378,14 @@
         hidden
       >
         <p class="panel-intro">
-          只读展示。received 表示已登记，injected 表示已交入 EX 模型输入；两者都不代表执行完成。本轮没有自动续发或运动重试。
+          只读展示。received 表示已登记，injected 表示已交入 EX 模型输入；两者都不代表执行完成。未发送的后缀会保留在 AEB。
         </p>
         <div class="table-wrap">
           <table class="record-table">
             <caption class="sr-only">本地上位计划列表</caption>
             <thead>
               <tr>
-                <th scope="col">plan_id</th>
+                <th scope="col">计划</th>
                 <th scope="col">路由</th>
                 <th scope="col" class="num">段落</th>
                 <th scope="col" class="num">已发前缀</th>
@@ -462,7 +414,10 @@
           <ul class="delivery-list" id="record-deliveries"></ul>
         </article>
       </section>
-    </main>
+        </main>
+        <footer class="workspace-footer"><span>AEB · AstrBot EX Bridge</span><span>配置与记录保存在当前实例</span></footer>
+      </div>
+    </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -474,6 +429,17 @@
           <button type="submit" class="btn" value="cancel" id="confirm-cancel">取消</button>
           <button type="submit" class="btn btn-danger" value="ok" id="confirm-ok">继续</button>
         </div>
+      </form>
+    </dialog>
+
+
+    <dialog id="prompt-dialog" class="prompt-dialog" aria-labelledby="prompt-dialog-title">
+      <form method="dialog" class="prompt-dialog-layout">
+        <header class="card-head"><div><span class="eyebrow">PROMPT EDITOR</span><h2 id="prompt-dialog-title">规范编辑</h2></div><button type="submit" class="btn btn-ghost icon-button" aria-label="关闭专注编辑"><svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg></button></header>
+        <p class="hint">修改会同步到当前草稿，完成编辑后可在规范卡片中保存。</p>
+        <label class="sr-only" for="prompt-expanded">规范全文</label>
+        <textarea id="prompt-expanded" class="input textarea mono" spellcheck="false"></textarea>
+        <footer class="prompt-dialog-footer"><span class="hint" id="prompt-expanded-count">0 字符</span><button type="submit" class="btn btn-primary" id="prompt-editor-done">完成编辑</button></footer>
       </form>
     </dialog>
 
@@ -505,15 +471,14 @@
     <template id="action-item-template">
       <li class="action-item">
         <button type="button" class="action-item-button">
-          <span class="action-item-name"></span>
-          <span class="action-item-meta"></span>
+          <span class="action-item-icon"><svg class="icon" aria-hidden="true"><use href="#icon-cube"></use></svg></span><span class="action-item-content"><span class="action-item-name"></span><span class="action-item-description"></span><span class="action-item-meta"></span></span><span class="action-item-level"></span>
         </button>
       </li>
     </template>
 
     <template id="record-row-template">
       <tr class="record-row">
-        <td class="mono cell-plan"></td>
+        <td><button type="button" class="record-open mono cell-plan"></button></td>
         <td class="cell-route"></td>
         <td class="num cell-total"></td>
         <td class="num cell-sent"></td>

@@ -26,6 +26,14 @@ const ENDPOINT = {
 
 const PROMPT_KINDS = ["routing", "planning"];
 
+const PANEL_META = {
+  overview: ["工作概览", "连接状态、编排配置与最近的本地计划。", "概览"],
+  actions: ["动作目录", "维护动作说明、参数与技能，为模型编排提供清晰的能力目录。", "动作目录"],
+  prompts: ["提示词规范", "直接查看与编辑生效全文，路由和编排规范分别保存。", "提示词规范"],
+  settings: ["连接设置", "跟随 AstrBot 会话模型，管理上位编排和 EX 控制通道。", "连接设置"],
+  records: ["计划记录", "查看本地计划、已发前缀、未发后缀与真实投递状态。", "计划记录"],
+};
+
 const LEVELS = ["primitive", "basic", "skill"];
 
 const PHASE_LABEL = {
@@ -67,7 +75,7 @@ const ERROR_TEXT = {
 
 const state = {
   context: null,
-  tab: "actions",
+  tab: "overview",
   settings: null,
   actions: { records: [], revision: 0, catalogVersion: "", ex: null },
   prompts: null,
@@ -77,6 +85,7 @@ const state = {
   draftBase: null,
   selectedPlanId: null,
   busy: { saveAction: false, saveSettings: false, savePrompt: {} },
+  loaded: { actions: false, prompts: false, plans: false },
 };
 
 /* ─────────────────────────────── helpers ─────────────────────────────── */
@@ -114,7 +123,15 @@ function applyI18n() {
     const fallback = node.textContent.trim();
     setText(node, t(key, fallback));
   });
-  document.title = t("pages.upper-control.title", "上位控制");
+  renderWorkspaceHeading();
+}
+
+function renderWorkspaceHeading() {
+  const [title, description, breadcrumb] = PANEL_META[state.tab];
+  setText($("page-title"), title);
+  setText($("page-description"), description);
+  setText($("breadcrumb-current"), breadcrumb);
+  document.title = `${breadcrumb} · AEB 控制台`;
 }
 
 let toastTimer = null;
@@ -317,6 +334,56 @@ function renderStatus() {
     $("status-revision"),
     state.settings ? `rev ${state.settings.revision}` : "rev —",
   );
+  renderOverview();
+}
+
+function renderOverview() {
+  const records = state.actions.records;
+  setText($("overview-actions-value"), state.loaded.actions ? records.length : "—");
+  setText($("overview-actions-note"), state.loaded.actions
+    ? `${records.filter((record) => record.enabled !== false).length} 项已在目录中启用`
+    : "目录数据暂不可用");
+  setText($("nav-action-count"), state.loaded.actions ? records.length : "—");
+  setText($("overview-prompts-value"), state.loaded.prompts
+    ? PROMPT_KINDS.filter((kind) => state.prompts?.prompts[kind]).length : "—");
+  setText($("overview-records-value"), state.loaded.plans ? state.plans.items.length : "—");
+  setText($("overview-records-note"), state.plans.nextCursor ? "已载入部分，更多请查看计划记录" : "当前载入的本地计划");
+  const settings = state.settings?.settings;
+  setText($("overview-upper-value"), settings ? settings.upper_enabled ? "已启用" : "未启用" : "未知");
+  setText($("overview-robot"), settings?.robot_id || "尚未配置");
+  setText($("overview-peer"), settings?.control_peer_id || "尚未配置");
+  ["channel", "ex"].forEach((name) => {
+    const chip = $(name === "channel" ? "status-control" : "status-ex");
+    const text = $(name === "channel" ? "status-control-text" : "status-ex-text");
+    const badge = $(`overview-${name}-status`);
+    badge.dataset.state = chip.dataset.state;
+    setText(badge, text.textContent);
+  });
+
+  const recent = $("overview-recent");
+  recent.replaceChildren();
+  const plans = state.loaded.plans ? state.plans.items.slice(0, 3) : [];
+  $("overview-recent-empty").hidden = plans.length > 0;
+  setText($("overview-recent-empty"), state.loaded.plans ? "还没有本地计划记录。" : "计划数据暂不可用。");
+  plans.forEach((plan) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "recent-plan";
+    const text = document.createElement("div");
+    const title = document.createElement("strong");
+    const detail = document.createElement("small");
+    setText(title, plan.plan_id);
+    setText(detail, `${ROUTE_LABEL[plan.route] || plan.route || "—"} · ${plan.segment_total} 段 · 未发送 ${plan.pending_suffix}`);
+    text.append(title, detail);
+    const badge = document.createElement("span");
+    badge.className = "badge";
+    phaseBadge(badge, plan.delivery_phase);
+    button.append(text, badge);
+    button.addEventListener("click", async () => {
+      if (await switchTab("records")) await loadPlanDetail(plan.plan_id);
+    });
+    recent.appendChild(button);
+  });
 }
 
 /* ─────────────────────────────── actions ─────────────────────────────── */
@@ -351,12 +418,15 @@ function renderActionList() {
   const rows = visibleRecords();
   list.textContent = "";
   const template = $("action-item-template");
+  setText($("action-count"), `${rows.length} 项`);
 
   rows.forEach((record) => {
     const item = template.content.firstElementChild.cloneNode(true);
     const button = item.querySelector(".action-item-button");
     item.dataset.enabled = String(record.enabled !== false);
     setText(item.querySelector(".action-item-name"), record.name || "(未命名)");
+    setText(item.querySelector(".action-item-description"), record.description || "尚未填写动作说明");
+    setText(item.querySelector(".action-item-level"), { primitive: "原子", basic: "基础", skill: "技能" }[record.level] || record.level);
     const meta = record.action_id ? `${record.level} · ${record.action_id}` : record.level;
     setText(item.querySelector(".action-item-meta"), meta);
     const active =
@@ -734,6 +804,46 @@ function renderPrompts() {
     $("status-revision"),
     state.settings ? `rev ${state.settings.revision}` : "rev —",
   );
+  updatePromptStats();
+  renderOverview();
+}
+
+function updatePromptStats() {
+  PROMPT_KINDS.forEach((kind) => {
+    const input = $(`prompt-${kind}`);
+    setText(document.querySelector(`[data-prompt-count="${kind}"]`), `${Array.from(input.value).length.toLocaleString()} 字符`);
+    const label = document.querySelector(`[data-prompt-state="${kind}"]`);
+    const dirty = promptDirty(kind);
+    label.dataset.dirty = String(dirty);
+    setText(label, dirty ? "有未保存的修改" : "与已加载规范一致");
+    const preview = $(`preview-${kind}`);
+    if (!preview.hidden) setText(preview, input.value || state.prompts?.prompts[kind]?.effective_content || "（空）");
+  });
+}
+
+function wirePromptEditor() {
+  const dialog = $("prompt-dialog");
+  const expanded = $("prompt-expanded");
+  function syncCount() {
+    setText($("prompt-expanded-count"), `${Array.from(expanded.value).length.toLocaleString()} 字符 · 尚需保存`);
+  }
+  $$("[data-role='expand']").forEach((button) => {
+    button.addEventListener("click", () => {
+      const kind = button.dataset.kind;
+      dialog.dataset.kind = kind;
+      setText($("prompt-dialog-title"), kind === "routing" ? "路由规范 · 专注编辑" : "编排规范 · 专注编辑");
+      expanded.value = $(`prompt-${kind}`).value;
+      syncCount();
+      dialog.showModal();
+      expanded.focus();
+    });
+  });
+  expanded.addEventListener("input", () => {
+    $(`prompt-${dialog.dataset.kind}`).value = expanded.value;
+    updatePromptStats();
+    syncCount();
+  });
+  PROMPT_KINDS.forEach((kind) => $(`prompt-${kind}`).addEventListener("input", updatePromptStats));
 }
 
 function togglePromptPreview(kind) {
@@ -973,6 +1083,7 @@ function renderPlanRows() {
 
   $("record-empty").hidden = state.plans.items.length > 0;
   $("btn-more-plans").hidden = !state.plans.nextCursor;
+  renderOverview();
 }
 
 function renderPlanDetail(plan) {
@@ -1086,6 +1197,9 @@ async function loadSettings({ quiet = false } = {}) {
 async function loadActions() {
   const result = await apiGet(ENDPOINT.actions);
   if (!result.ok) {
+    state.loaded.actions = false;
+    state.actions.ex = null;
+    renderStatus();
     showBanner({
       text: result.error.message,
       tone: "warn",
@@ -1098,6 +1212,7 @@ async function loadActions() {
   state.actions.revision = result.data.revision;
   state.actions.catalogVersion = result.data.catalog_version || "";
   state.actions.ex = result.data.ex_availability || null;
+  state.loaded.actions = true;
   renderActionList();
   renderStatus();
   return result;
@@ -1105,13 +1220,19 @@ async function loadActions() {
 
 async function loadPrompts({ savedKind = null } = {}) {
   const result = await apiGet(ENDPOINT.prompts);
-  if (!result.ok) return result;
+  if (!result.ok) {
+    state.loaded.prompts = false;
+    renderOverview();
+    return result;
+  }
   const drafts = PROMPT_KINDS
     .filter((kind) => savedKind && kind !== savedKind && promptDirty(kind))
     .map((kind) => [kind, $(`prompt-${kind}`).value]);
   state.prompts = result.data;
+  state.loaded.prompts = true;
   renderPrompts();
   drafts.forEach(([kind, content]) => { $(`prompt-${kind}`).value = content; });
+  updatePromptStats();
   return result;
 }
 
@@ -1120,12 +1241,15 @@ async function loadPlans({ append = false } = {}) {
   if (append && state.plans.nextCursor) params.cursor = state.plans.nextCursor;
   const result = await apiGet(ENDPOINT.plans, params);
   if (!result.ok) {
+    state.loaded.plans = false;
+    renderOverview();
     reportFailure(result.error, { onReload: () => refreshAll() });
     return result;
   }
   const incoming = result.data.plans || [];
   state.plans.items = append ? state.plans.items.concat(incoming) : incoming;
   state.plans.nextCursor = result.data.next_cursor || null;
+  state.loaded.plans = true;
   renderPlanRows();
   if (!append) {
     state.selectedPlanId = null;
@@ -1139,13 +1263,16 @@ async function refreshAll() {
   const button = $("btn-refresh");
   button.disabled = true;
   setText(button, "刷新中…");
-  // Initial reads complete independently. Editing before all five reads finish
+  // Initial reads complete independently. Editing before all reads finish
   // can let a late prompt/provider response replace a new draft.
   const main = $("main");
   main.inert = true;
   main.setAttribute("aria-busy", "true");
   try {
-    await Promise.all([loadSettings(), loadActions(), loadPrompts(), loadPlans()]);
+    const results = await Promise.all([loadSettings(), loadActions(), loadPrompts(), loadPlans()]);
+    setText($("sync-state"), results.every((result) => result?.ok)
+      ? `更新于 ${new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}`
+      : "部分数据未更新");
   } finally {
     main.inert = false;
     main.removeAttribute("aria-busy");
@@ -1164,15 +1291,15 @@ function anyDirty(tab) {
 }
 
 async function switchTab(next) {
-  if (next === state.tab) return;
+  if (!PANEL_META[next]) return false;
+  if (next === state.tab) return true;
   if (anyDirty(state.tab)) {
     const proceed = await askConfirm({
       title: "有未保存的改动",
-      body: "切换分区会丢弃当前未保存的改动。",
-      okText: "丢弃并切换",
-      danger: true,
+      body: "切换分区会保留当前草稿。关闭或刷新页面前，请先保存修改。",
+      okText: "保留草稿并切换",
     });
-    if (!proceed) return;
+    if (!proceed) return false;
   }
 
   state.tab = next;
@@ -1184,18 +1311,25 @@ async function switchTab(next) {
   $$(".panel").forEach((panel) => {
     panel.hidden = panel.id !== `panel-${next}`;
   });
+  renderWorkspaceHeading();
   if (next === "records") await loadPlans();
+  window.scrollTo({ top: 0, behavior: "auto" });
+  return true;
 }
 
 function wireTabs() {
   const tabs = $$(".tab");
+  const narrow = window.matchMedia("(max-width: 720px)");
+  const syncOrientation = () => document.querySelector(".tabs").setAttribute("aria-orientation", narrow.matches ? "horizontal" : "vertical");
+  syncOrientation();
+  narrow.addEventListener("change", syncOrientation);
   tabs.forEach((tab) => {
     tab.addEventListener("click", () => switchTab(tab.dataset.panel));
     tab.addEventListener("keydown", (event) => {
       const index = tabs.indexOf(tab);
       let target = null;
-      if (event.key === "ArrowRight") target = tabs[(index + 1) % tabs.length];
-      if (event.key === "ArrowLeft") target = tabs[(index - 1 + tabs.length) % tabs.length];
+      if (event.key === "ArrowRight" || event.key === "ArrowDown") target = tabs[(index + 1) % tabs.length];
+      if (event.key === "ArrowLeft" || event.key === "ArrowUp") target = tabs[(index - 1 + tabs.length) % tabs.length];
       if (event.key === "Home") target = tabs[0];
       if (event.key === "End") target = tabs[tabs.length - 1];
       if (!target) return;
@@ -1209,7 +1343,14 @@ function wireTabs() {
 /* ─────────────────────────────── wiring ──────────────────────────────── */
 
 function wireActions() {
-  $("btn-refresh").addEventListener("click", () => refreshAll());
+  $("btn-refresh").addEventListener("click", async () => {
+    if (["actions", "prompts", "settings"].some(anyDirty)) {
+      const proceed = await askConfirm({ title: "刷新工作空间？", body: "重新载入会覆盖未保存的修改。", okText: "丢弃并刷新", danger: true });
+      if (!proceed) return;
+    }
+    await refreshAll();
+  });
+  $$("[data-go]").forEach((button) => button.addEventListener("click", () => switchTab(button.dataset.go)));
   $("banner-dismiss").addEventListener("click", () => hideBanner());
 
   $("action-search").addEventListener("input", (event) => {
@@ -1353,6 +1494,7 @@ async function boot() {
   applyI18n();
   wireTabs();
   wireActions();
+  wirePromptEditor();
   wireUnloadGuard();
   renderEditor();
   renderPlanRows();
