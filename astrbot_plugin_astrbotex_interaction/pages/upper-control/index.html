@@ -286,16 +286,16 @@
         hidden
       >
         <p class="panel-intro">
-          公共路由规范与公共编排规范分别维护，与动作自身的 Skill 说明分开保存。留空表示使用插件内置文本。
+          编辑框显示当前生效的完整规范，可直接查看、修改并分别保存。点击“恢复默认”可重新载入默认规范。动作自身的 Skill 说明单独保存。
         </p>
         <div class="prompt-grid">
           <article class="card" data-kind="routing">
             <header class="card-head">
               <h2 class="card-title">路由规范</h2>
-              <span class="badge" data-role="source" data-state="builtin">内置</span>
+              <span class="badge" data-role="source" data-state="builtin">默认</span>
             </header>
             <p class="hint" data-role="meta">—</p>
-            <label class="label" for="prompt-routing">覆盖内容</label>
+            <label class="label" for="prompt-routing">规范内容</label>
             <textarea
               id="prompt-routing"
               class="input textarea mono tall"
@@ -319,10 +319,10 @@
           <article class="card" data-kind="planning">
             <header class="card-head">
               <h2 class="card-title">编排规范</h2>
-              <span class="badge" data-role="source" data-state="builtin">内置</span>
+              <span class="badge" data-role="source" data-state="builtin">默认</span>
             </header>
             <p class="hint" data-role="meta">—</p>
-            <label class="label" for="prompt-planning">覆盖内容</label>
+            <label class="label" for="prompt-planning">规范内容</label>
             <textarea
               id="prompt-planning"
               class="input textarea mono tall"

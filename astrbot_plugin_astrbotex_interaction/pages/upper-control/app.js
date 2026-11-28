@@ -694,11 +694,15 @@ function toggleSkillPreview() {
 
 /* ─────────────────────────────── prompts ─────────────────────────────── */
 
+function promptEditorContent(info) {
+  return info ? info.effective_content ?? info.content ?? "" : "";
+}
+
 function promptDirty(kind) {
   if (!state.prompts) return false;
   const loaded = state.prompts.prompts[kind];
   if (!loaded) return false;
-  return ($(`prompt-${kind}`).value || "") !== (loaded.content || "");
+  return $(`prompt-${kind}`).value !== promptEditorContent(loaded);
 }
 
 function anyPromptDirty() {
@@ -711,17 +715,17 @@ function renderPrompts() {
     const info = state.prompts.prompts[kind];
     const card = document.querySelector(`.card[data-kind="${kind}"]`);
     if (!card || !info) return;
-    $(`prompt-${kind}`).value = info.content || "";
+    $(`prompt-${kind}`).value = promptEditorContent(info);
 
     const badge = card.querySelector('[data-role="source"]');
     const isOverride = info.source === "override";
     badge.dataset.state = isOverride ? "warn" : "";
-    setText(badge, isOverride ? "覆盖" : "内置");
+    setText(badge, isOverride ? "自定义" : "默认");
 
     const bytes = info.bytes || 0;
     setText(
       card.querySelector('[data-role="meta"]'),
-      `${isOverride ? "当前使用覆盖内容" : "当前使用内置文本"} · ${bytes} 字节 · hash ${String(
+      `${isOverride ? "自定义规范" : "默认规范"} · ${bytes} 字节 · hash ${String(
         info.hash || "",
       ).slice(0, 12)}`,
     );
@@ -745,7 +749,7 @@ function togglePromptPreview(kind) {
   preview.textContent = effective || "（空）";
 }
 
-async function savePrompt(kind) {
+async function savePrompt(kind, content = $(`prompt-${kind}`).value) {
   if (state.busy.savePrompt[kind]) return;
   const button = document.querySelector(`[data-role="save"][data-kind="${kind}"]`);
   state.busy.savePrompt[kind] = true;
@@ -753,9 +757,10 @@ async function savePrompt(kind) {
   const original = button.textContent;
   setText(button, "保存中…");
 
+  const info = state.prompts && state.prompts.prompts[kind];
   const result = await apiPost(ENDPOINT.promptsSave, {
     kind,
-    content: $(`prompt-${kind}`).value,
+    content: content === promptEditorContent(info) ? info?.content || "" : content,
     expected_revision: state.settings ? state.settings.revision : 0,
   });
 
@@ -772,21 +777,20 @@ async function savePrompt(kind) {
   }
 
   if (state.settings) state.settings.revision = result.data.revision;
-  await Promise.all([loadPrompts(), loadSettings({ quiet: true })]);
+  await Promise.all([loadPrompts({ savedKind: kind }), loadSettings({ quiet: true })]);
   renderStatus();
   toast(kind === "routing" ? "路由规范已保存。" : "编排规范已保存。", "ok");
 }
 
 async function restorePrompt(kind) {
   const proceed = await askConfirm({
-    title: "恢复内置文本？",
-    body: "会以空覆盖保存，模型随后读取插件内置的规范文本。当前的覆盖内容会被清空。",
+    title: "恢复默认规范？",
+    body: "当前的自定义内容将替换为默认规范，完整文本会重新显示在编辑框中。",
     okText: "恢复默认",
     danger: true,
   });
   if (!proceed) return;
-  $(`prompt-${kind}`).value = "";
-  await savePrompt(kind);
+  await savePrompt(kind, "");
 }
 
 /* ─────────────────────────────── settings ────────────────────────────── */
@@ -1099,11 +1103,15 @@ async function loadActions() {
   return result;
 }
 
-async function loadPrompts() {
+async function loadPrompts({ savedKind = null } = {}) {
   const result = await apiGet(ENDPOINT.prompts);
   if (!result.ok) return result;
+  const drafts = PROMPT_KINDS
+    .filter((kind) => savedKind && kind !== savedKind && promptDirty(kind))
+    .map((kind) => [kind, $(`prompt-${kind}`).value]);
   state.prompts = result.data;
   renderPrompts();
+  drafts.forEach(([kind, content]) => { $(`prompt-${kind}`).value = content; });
   return result;
 }
 

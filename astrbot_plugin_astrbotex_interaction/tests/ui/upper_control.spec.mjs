@@ -867,14 +867,18 @@ fakeTest("prompts save independently and report their source", async (t) => {
   try {
     await page.click("#tab-prompts");
     await page.waitForSelector("#panel-prompts:not([hidden])");
-    assert.match(await page.textContent('[data-kind="routing"] [data-role="source"]'), /内置/);
+    assert.match(await page.textContent('[data-kind="routing"] [data-role="source"]'), /默认/);
+    assert.equal(await page.inputValue("#prompt-routing"), "内置路由规范");
+    assert.equal(await page.inputValue("#prompt-planning"), "内置编排规范");
 
+    await page.fill("#prompt-planning", "尚未保存的编排草稿。");
     await page.fill("#prompt-routing", "只在确认目标后执行。");
     await page.click('[data-role="save"][data-kind="routing"]');
     await page.waitForFunction(() => document.getElementById("toast").textContent.includes("路由规范"));
 
     assert.equal(fixture.settings.routing_prompt, "只在确认目标后执行。");
     assert.equal(fixture.settings.planning_prompt, "");
+    assert.equal(await page.inputValue("#prompt-planning"), "尚未保存的编排草稿。");
     const saveRequest = fixture.requests.find((item) => item.endpoint === "upper/prompts/save");
     assert.deepEqual(saveRequest.body, {
       kind: "routing",
@@ -885,8 +889,64 @@ fakeTest("prompts save independently and report their source", async (t) => {
     await page.click("#tab-prompts");
     assert.match(
       await page.textContent('[data-kind="routing"] [data-role="source"]'),
-      /覆盖/,
+      /自定义/,
     );
+  } finally {
+    await context.close();
+  }
+});
+
+fakeTest("visible default prompts stay clean and saving them keeps the default source", async (t) => {
+  if (!requireRuntime(t)) return;
+  const fixture = createFixture();
+  const { context, page } = await openFakePage(runtime.browser, fixture);
+  try {
+    await page.click("#tab-prompts");
+    await page.click("#tab-settings");
+    await page.waitForSelector("#panel-settings:not([hidden])");
+    assert.equal(await page.locator("#confirm-dialog[open]").count(), 0);
+    await page.click("#tab-prompts");
+    await page.click('[data-role="save"][data-kind="routing"]');
+    await page.waitForFunction(() => document.getElementById("toast").textContent.includes("路由规范"));
+    assert.equal(fixture.settings.routing_prompt, "");
+    assert.equal(await page.inputValue("#prompt-routing"), "内置路由规范");
+    await page.reload();
+    await page.click("#tab-prompts");
+    assert.equal(await page.inputValue("#prompt-routing"), "内置路由规范");
+    assert.equal(await page.inputValue("#prompt-planning"), "内置编排规范");
+  } finally {
+    await context.close();
+  }
+});
+
+fakeTest("restoring each prompt shows its default text and a failed restore keeps the draft", async (t) => {
+  if (!requireRuntime(t)) return;
+  const fixture = createFixture();
+  fixture.settings.routing_prompt = "自定义路由规范";
+  fixture.settings.planning_prompt = "自定义编排规范";
+  const { context, page } = await openFakePage(runtime.browser, fixture);
+  try {
+    await page.click("#tab-prompts");
+    await page.fill("#prompt-routing", "恢复失败时保留这份草稿。");
+    fail(fixture, "upper/prompts/save", 503, "dependency_unavailable");
+    await page.click('[data-role="restore"][data-kind="routing"]');
+    await page.click("#confirm-ok");
+    await page.waitForSelector("#banner:not([hidden])");
+    assert.equal(await page.inputValue("#prompt-routing"), "恢复失败时保留这份草稿。");
+    assert.equal(fixture.settings.routing_prompt, "自定义路由规范");
+
+    for (const [kind, builtin] of [["routing", "内置路由规范"], ["planning", "内置编排规范"]]) {
+      await page.click(`[data-role="restore"][data-kind="${kind}"]`);
+      await page.click("#confirm-ok");
+      await page.waitForFunction(({ kind, builtin }) =>
+        document.getElementById(`prompt-${kind}`).value === builtin, { kind, builtin });
+      assert.equal(fixture.settings[`${kind}_prompt`], "");
+      assert.match(await page.textContent(`[data-kind="${kind}"] [data-role="source"]`), /默认/);
+    }
+    await page.reload();
+    await page.click("#tab-prompts");
+    assert.equal(await page.inputValue("#prompt-routing"), "内置路由规范");
+    assert.equal(await page.inputValue("#prompt-planning"), "内置编排规范");
   } finally {
     await context.close();
   }
