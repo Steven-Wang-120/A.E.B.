@@ -62,15 +62,15 @@ Expected observations:
 - Three channels bind on 8766/8767/8768 as before; no 8769 listener.
 - `plugin.upper_status` reports `enabled=false`, `reason="upper_disabled"`.
 - Ordinary chat and the legacy `/ex_task` commands behave exactly as before.
-- The native page can read/save settings, prompts and action descriptions before enabling.
-- No robot or control peer is required to maintain those local descriptions.
+- The native page can read/save settings, prompts and previously synced action descriptions before enabling.
+- First-time action sync needs a trusted EX Control peer; local edits can be saved offline.
 
 If any of that fails, stop here: the regression is in the legacy path, not in the
 new feature.
 
 ## 4. Check the management page and API
 
-The integrated candidate ships B07/B08. Management repositories and all ten
+The integrated candidate ships B07/B08. Management repositories and all eleven
 API routes are initialized even when `upper_enabled=false`, `control_enabled=false`,
 the robot/peer is not configured, or EX is offline. Saving metadata never starts
 a model or sends a control request. The Host must expose `register_web_api` and
@@ -133,8 +133,11 @@ For real page checks, set `PLAYWRIGHT_MODULE` if Playwright is not on the module
 search path. Set `UPPER_HOST_STORAGE` to a Playwright storage state obtained from
 an authenticated **disposable** Dashboard. Alternatively set `UPPER_HOST_COOKIE`
 to its dashboard JWT (`UPPER_HOST_COOKIE_NAME` defaults to `astrbot_dashboard_jwt`).
-The test creates local descriptions and changes a timeout/prompt; never point it
-at a production Dashboard. Credentials stay outside committed evidence.
+For the online case, connect the disposable Host to a test EX and set
+`UPPER_HOST_TEST_ACTION_ID` to one registered fixture ID. The online case syncs
+and edits that action. Without it, the suite checks offline sync failure and
+settings/prompt persistence on a disposable Host with upper control disabled.
+Credentials stay outside committed evidence.
 
 `--scope all` and `--scope host` require the real Dashboard route, iframe and bridge.
 `--scope page --ui-mode fake_bridge` runs browser UI tests against substitutes and

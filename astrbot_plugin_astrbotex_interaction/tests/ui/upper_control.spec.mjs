@@ -219,7 +219,7 @@ function createFixture() {
     records: [],
     catalogRevision: 1,
     catalogVersion: "cat-1",
-    nextRef: 1,
+    exActionIds: ["ex.pick_object"],
     plans: [planFixture("plan-1")],
     exState: "offline",
     failures: [],
@@ -246,6 +246,15 @@ function providerRows() {
     { id: "prov-a", name: "主模型", model: "gpt-x", type: "openai", available: true, reason: null },
     { id: "prov-b", name: "备用模型", model: "claude-y", type: "anthropic", available: true, reason: null },
   ];
+}
+
+function catalogData(fixture) {
+  return {
+    actions: fixture.records.map((record) => ({ ...record })),
+    revision: fixture.catalogRevision,
+    catalog_version: fixture.catalogVersion,
+    ex_availability: { state: fixture.exState },
+  };
 }
 
 function handleRequest(fixture, method, endpoint, params, body) {
@@ -316,20 +325,27 @@ function handleRequest(fixture, method, endpoint, params, body) {
   }
 
   if (method === "GET" && endpoint === "upper/actions") {
-    return {
-      ok: true,
-      data: {
-        actions: fixture.records.map((record) => ({ ...record })),
-        revision: fixture.catalogRevision,
-        catalog_version: fixture.catalogVersion,
-        ex_availability: {
-          state: fixture.exState,
-          catalog_version: fixture.exState === "online" ? "ex-1" : null,
-          action_ids: fixture.exState === "online" ? ["ex.pick_object"] : [],
-          checked_at: "2026-11-02T06:00:00Z",
-        },
-      },
-    };
+    return { ok: true, data: catalogData(fixture) };
+  }
+
+  if (method === "POST" && endpoint === "upper/actions/sync") {
+    if (payload.expected_revision !== fixture.catalogRevision) {
+      return reject("revision_conflict", "动作目录已被其他页面更新");
+    }
+    const previous = new Map(fixture.records.map((record) => [record.action_id, record]));
+    const added = fixture.exActionIds.filter((id) => !previous.has(id)).length;
+    const removed = fixture.records.filter((record) => !fixture.exActionIds.includes(record.action_id)).length;
+    if (added || removed) {
+      fixture.catalogRevision += 1;
+      fixture.catalogVersion = `cat-${fixture.catalogRevision}`;
+      fixture.records = fixture.exActionIds.map((id) => previous.get(id) || {
+        action_ref: `ref-${id}`, action_id: id, level: "primitive", name: id,
+        description: "", parameters: [], usage_stages: [], skill_markdown: "",
+        enabled: true, revision: 1, ex_available: true,
+      });
+    }
+    fixture.exState = "online";
+    return { ok: true, data: { ...catalogData(fixture), sync: { added, removed } } };
   }
 
   if (method === "POST" && endpoint === "upper/actions/save") {
@@ -338,20 +354,16 @@ function handleRequest(fixture, method, endpoint, params, body) {
     }
     const record = payload.record || {};
     if (!record.name) return reject("invalid_request", "名称不能为空");
-    if (record.level !== "skill" && !record.action_id) {
-      return reject("invalid_request", "primitive/basic 需要 action_id");
-    }
-    let actionRef = record.action_ref;
-    if (!actionRef) {
-      actionRef = `aeb-${String(fixture.nextRef).padStart(3, "0")}`;
-      fixture.nextRef += 1;
+    const actionRef = record.action_ref;
+    const index = fixture.records.findIndex((item) => item.action_ref === actionRef);
+    const previous = fixture.records[index];
+    if (!previous || previous.action_id !== record.action_id || previous.level !== record.level) {
+      return reject("invalid_request", "只能编辑已从 EX 获取的动作");
     }
     fixture.catalogRevision += 1;
     fixture.catalogVersion = `cat-${fixture.catalogRevision}`;
-    const saved = { ...record, action_ref: actionRef, revision: fixture.catalogRevision };
-    const index = fixture.records.findIndex((item) => item.action_ref === actionRef);
-    if (index === -1) fixture.records.push(saved);
-    else fixture.records[index] = saved;
+    const saved = { ...previous, ...record, revision: previous.revision + 1 };
+    fixture.records[index] = saved;
     return {
       ok: true,
       data: {
@@ -359,27 +371,6 @@ function handleRequest(fixture, method, endpoint, params, body) {
         revision: fixture.catalogRevision,
         catalog_version: fixture.catalogVersion,
         action: saved,
-      },
-    };
-  }
-
-  if (method === "POST" && endpoint === "upper/actions/delete") {
-    if (payload.expected_revision !== fixture.catalogRevision) {
-      return reject("revision_conflict", "动作目录已被其他页面更新");
-    }
-    const index = fixture.records.findIndex((item) => item.action_ref === payload.action_ref);
-    if (index === -1) return reject("not_found", "未找到该动作条目");
-    fixture.records.splice(index, 1);
-    fixture.catalogRevision += 1;
-    fixture.catalogVersion = `cat-${fixture.catalogRevision}`;
-    return {
-      ok: true,
-      data: {
-        action_ref: payload.action_ref,
-        deleted: true,
-        revision: fixture.catalogRevision,
-        catalog_version: fixture.catalogVersion,
-        ex_action_untouched: true,
       },
     };
   }
@@ -620,9 +611,14 @@ async function horizontalOverflow(page) {
   return overflow;
 }
 
-async function newActionDraft(page) {
-  await page.click("#btn-new-action");
+async function selectAction(page) {
+  await page.locator(".action-item-button").first().click();
   await page.waitForSelector("#action-form:not([hidden])");
+}
+
+async function syncActionDraft(page) {
+  await page.click("#btn-sync-actions");
+  await selectAction(page);
 }
 
 /**
@@ -665,14 +661,9 @@ function writeEvidence() {
   }
 }
 
-async function fillAction(page, { name, level = "primitive", actionId = "", skill = "" }) {
-  await page.selectOption("#field-level", level);
+async function fillAction(page, { name, skill = "" }) {
   await page.fill("#field-name", name);
-  if (level === "skill") {
-    await page.fill("#field-skill", skill || "# 独立 Skill\n按阶段描述即可。");
-  } else {
-    await page.fill("#field-action-id", actionId || "ex.pick_object");
-  }
+  await page.fill("#field-skill", skill);
   await page.fill("#field-description", "按已配置方案执行，用于界面回归测试。");
 }
 
@@ -889,13 +880,15 @@ fakeTest("overview marks failed reads unavailable and recovers on refresh", asyn
   } finally { await context.close(); }
 });
 
-fakeTest("creates an action, saves it, and it survives a reload", async (t) => {
+fakeTest("gets actions only on request and saves the display name and LLM prompt", async (t) => {
   if (!requireRuntime(t)) return;
   const fixture = createFixture();
   let session = await openFakePage(runtime.browser, fixture);
   try {
-    await newActionDraft(session.page);
-    await fillAction(session.page, { name: "抓取红色杯子" });
+    assert.equal(await session.page.locator(".action-item").count(), 0);
+    assert.equal(fixture.requests.filter((item) => item.method === "POST").length, 0);
+    await syncActionDraft(session.page);
+    await fillAction(session.page, { name: "抓取红色杯子", skill: "仅在杯子清晰可见时选用。" });
     await session.page.click("#btn-add-param");
     await session.page.fill('[data-role="param-name"]', "target");
     await session.page.fill('[data-role="param-description"]', "目标引用");
@@ -909,37 +902,41 @@ fakeTest("creates an action, saves it, and it survives a reload", async (t) => {
     const saved = fixture.records.at(-1);
     assert.equal(saved.name, "抓取红色杯子");
     assert.equal(saved.action_id, "ex.pick_object");
+    assert.equal(saved.skill_markdown, "仅在杯子清晰可见时选用。");
     assert.equal(saved.parameters.length, 1);
     assert.equal(saved.parameters[0].required, true);
     assert.equal(fixture.records.length, 1);
 
     const saveRequest = fixture.requests.find((item) => item.endpoint === "upper/actions/save");
-    assert.equal(saveRequest.body.expected_revision, 1);
+    assert.equal(saveRequest.body.expected_revision, 2);
 
     await session.context.close();
     session = await openFakePage(runtime.browser, fixture);
     await session.page.waitForSelector(".action-item");
     assert.equal(await session.page.locator(".action-item").count(), 1);
     assert.match(await session.page.textContent(".action-item-name"), /抓取红色杯子/);
+    assert.equal(fixture.requests.filter((item) => item.endpoint === "upper/actions/sync").length, 1);
   } finally {
     await session.context.close();
   }
 });
 
-fakeTest("edits, disables and deletes an entry", async (t) => {
+fakeTest("reconciles new and removed IDs, preserves local edits on surviving IDs and keeps the list on failure", async (t) => {
   if (!requireRuntime(t)) return;
   const fixture = createFixture();
+  fixture.exActionIds.push("ex.old_action");
   const { context, page } = await openFakePage(runtime.browser, fixture);
   try {
-    await newActionDraft(page);
+    await syncActionDraft(page);
     await fillAction(page, { name: "接近目标" });
     await page.click("#btn-save-action");
     await page.waitForFunction(() =>
       document.getElementById("save-state").textContent.includes("已保存"),
     );
 
-    await page.click(".action-item-button");
+    await page.locator(".action-item-button").filter({ hasText: "接近目标" }).click();
     await page.fill("#field-name", "接近并对齐目标");
+    await page.fill("#field-skill", "根据目标位置规划。");
     await page.uncheck("#field-enabled");
     await page.click("#btn-save-action");
     await page.waitForFunction(() =>
@@ -947,30 +944,35 @@ fakeTest("edits, disables and deletes an entry", async (t) => {
     );
     assert.equal(fixture.records[0].name, "接近并对齐目标");
     assert.equal(fixture.records[0].enabled, false);
-    assert.equal(await page.getAttribute(".action-item", "data-enabled"), "false");
+    assert.equal(await page.locator(".action-item").filter({ hasText: "接近并对齐目标" }).getAttribute("data-enabled"), "false");
 
-    await page.click("#btn-delete-action");
-    await page.waitForSelector("#confirm-dialog[open]");
-    assert.match(await page.textContent("#confirm-body"), /不会卸载|EX/);
-    await page.click("#confirm-ok");
-    await page.waitForFunction(() => document.querySelectorAll(".action-item").length === 0);
-    assert.equal(fixture.records.length, 0);
-    assert.equal(await page.locator("#editor-empty").isVisible(), true);
+    fixture.exActionIds = ["ex.pick_object", "ex.new_action"];
+    await page.click("#btn-sync-actions");
+    await page.waitForFunction(() => document.querySelector("#toast").textContent.includes("新增 1 · 移除 1"));
+    assert.deepEqual(fixture.records.map((item) => item.action_id), fixture.exActionIds);
+    assert.equal(await page.inputValue("#field-name"), "接近并对齐目标");
+    assert.equal(await page.inputValue("#field-skill"), "根据目标位置规划。");
+    fail(fixture, "upper/actions/sync", 503, "dependency_unavailable");
+    fixture.exActionIds = [];
+    await page.click("#btn-sync-actions");
+    await page.waitForSelector("#banner:not([hidden])");
+    assert.equal(await page.locator(".action-item").count(), 2);
+    assert.equal(await page.inputValue("#field-skill"), "根据目标位置规划。");
   } finally {
     await context.close();
   }
 });
 
-fakeTest("skill level hides the executable id and previews text safely", async (t) => {
+fakeTest("EX ID is read-only and the LLM prompt preview renders text safely", async (t) => {
   if (!requireRuntime(t)) return;
   const fixture = createFixture();
   fixture.exState = "online";
   const { context, page } = await openFakePage(runtime.browser, fixture);
   try {
-    await newActionDraft(page);
-    await page.selectOption("#field-level", "skill");
-    assert.equal(await page.isDisabled("#field-action-id"), true);
-    await page.fill("#field-name", "独立 Skill");
+    await syncActionDraft(page);
+    assert.equal(await page.locator("#field-action-id").evaluate((input) => input.readOnly), true);
+    assert.equal(await page.inputValue("#field-action-id"), "ex.pick_object");
+    await page.fill("#field-name", "抓取物体");
     const markdown = "# 标题\n<script>window.__xss=1</script>\n| a | b |";
     await page.fill("#field-skill", markdown);
     await page.click("#btn-preview-skill");
@@ -1118,16 +1120,16 @@ fakeTest("revision conflict keeps the draft and offers reload or copy", async (t
   if (!requireRuntime(t)) return;
   const fixture = createFixture();
   const first = await openFakePage(runtime.browser, fixture);
+  await syncActionDraft(first.page);
   const second = await openFakePage(runtime.browser, fixture);
   try {
-    await newActionDraft(first.page);
     await fillAction(first.page, { name: "先保存的条目" });
     await first.page.click("#btn-save-action");
     await first.page.waitForFunction(() =>
       document.getElementById("save-state").textContent.includes("已保存"),
     );
 
-    await newActionDraft(second.page);
+    await selectAction(second.page);
     await fillAction(second.page, { name: "后保存的条目" });
     await second.page.click("#btn-save-action");
     await second.page.waitForSelector("#banner:not([hidden])");
@@ -1151,7 +1153,7 @@ fakeTest("503 and network failures keep every input", async (t) => {
   const fixture = createFixture();
   const { context, page } = await openFakePage(runtime.browser, fixture);
   try {
-    await newActionDraft(page);
+    await syncActionDraft(page);
     await fillAction(page, { name: "依赖不可用时的草稿" });
     await page.fill("#field-description", "这段文字在失败后必须还在。");
     fail(fixture, "upper/actions/save", 503, "dependency_unavailable");
@@ -1292,7 +1294,7 @@ fakeTest("unsaved changes are guarded before switching areas", async (t) => {
   const fixture = createFixture();
   const { context, page } = await openFakePage(runtime.browser, fixture);
   try {
-    await newActionDraft(page);
+    await syncActionDraft(page);
     await page.fill("#field-name", "还没保存");
     await page.click("#tab-prompts");
     await page.waitForSelector("#confirm-dialog[open]");
@@ -1326,7 +1328,7 @@ fakeTest("captures the operator walkthrough with its API assertions", async (t) 
       request: fixture.requests.at(-1),
     });
 
-    await newActionDraft(wide.page);
+    await syncActionDraft(wide.page);
     await fillAction(wide.page, { name: "抓取红色杯子" });
     await wide.page.click("#btn-add-param");
     await wide.page.fill('[data-role="param-name"]', "target");
@@ -1335,35 +1337,40 @@ fakeTest("captures the operator walkthrough with its API assertions", async (t) 
     await wide.page.check('[data-role="param-required"]');
     await capture(wide.page, "02-action-draft.png", {
       area: "actions",
-      note: "新建条目并填写参数，尚未保存",
-      assertion: "草稿仅存在于表单，未产生任何 POST",
+      note: "从 EX 获取后编辑动作，尚未保存",
+      assertion: "已同步目录，编辑表单没有发出保存请求",
       request: null,
     });
-    assert.equal(fixture.requests.filter((item) => item.method === "POST").length, 0);
+    assert.equal(fixture.requests.filter((item) => item.method === "POST").length, 1);
 
     await wide.page.click("#btn-save-action");
     await wide.page.waitForFunction(() =>
       document.getElementById("save-state").textContent.includes("已保存"),
     );
     const saveRequest = fixture.requests.find((item) => item.endpoint === "upper/actions/save");
-    assert.equal(saveRequest.body.expected_revision, 1);
+    assert.equal(saveRequest.body.expected_revision, 2);
     assert.equal(fixture.records.length, 1);
     await capture(wide.page, "03-action-saved.png", {
       area: "actions",
       note: "保存后条目出现在列表并保持选中",
-      assertion: "POST upper/actions/save 带 expected_revision=1，目录 revision 变为 2",
+      assertion: "POST upper/actions/save 带 expected_revision=2，目录 revision 变为 3",
       request: saveRequest,
     });
 
-    await wide.page.click("#btn-delete-action");
+    await wide.page.fill("#field-name", "还未保存的自定义名称");
+    await wide.page.click("#btn-sync-actions");
     await wide.page.waitForSelector("#confirm-dialog[open]");
-    await capture(wide.page, "04-delete-confirm.png", {
+    await capture(wide.page, "04-sync-draft-confirm.png", {
       area: "actions",
-      note: "删除前的原生确认对话框，说明不影响 EX",
-      assertion: "确认框出现时不发送请求",
+      note: "同步前确认是否放弃未保存的编辑",
+      assertion: "确认之前不发出同步请求",
       request: null,
     });
+    assert.equal(fixture.requests.filter((item) => item.endpoint === "upper/actions/sync").length, 1);
     await wide.page.click("#confirm-cancel");
+    await wide.page.click("#btn-discard-action");
+    await wide.page.waitForSelector("#confirm-dialog[open]");
+    await wide.page.click("#confirm-ok");
 
     await wide.page.click("#tab-prompts");
     await wide.page.waitForSelector("#panel-prompts:not([hidden])");
@@ -1456,10 +1463,9 @@ fakeTest("captures the operator walkthrough with its API assertions", async (t) 
   assert.ok(evidence.every((entry) => entry.file), "every walkthrough step must produce a screenshot");
 });
 
-if (MODE === "real_host") test("real Host page: configure offline, persist, conflict and preserve failed drafts", async (t) => {
+if (MODE === "real_host" && !process.env.UPPER_HOST_TEST_ACTION_ID) test("real Host page: offline sync preserves the catalog; settings and prompts persist", async (t) => {
   if (!requireRuntime(t)) return;
   const first = await openRealHostPage(runtime.browser);
-  let second;
   const endpoint = `${process.env.UPPER_HOST_URL.replace(/\/$/, "")}/api/v1/plugins/extensions/${PLUGIN_NAME}`;
   try {
     const settings = await first.frame.evaluate(async () => {
@@ -1484,21 +1490,16 @@ if (MODE === "real_host") test("real Host page: configure offline, persist, conf
       await anonymous.close();
     }
 
-    const name = `Host offline persistence ${Date.now()}`;
-    await newActionDraft(first.frame);
-    await fillAction(first.frame, { name, level: "skill", skill: "# Host fixture\n仅验证目录，不执行。" });
-    const savedResponse = first.page.waitForResponse((r) => r.url().endsWith("/upper/actions/save") && r.request().method() === "POST");
-    await first.frame.click("#btn-save-action");
-    const response = await savedResponse;
-    assert.equal(response.status(), 200);
-    const body = await response.json();
-    assert.ok(body.action_ref);
-    assert.ok(!("data" in body), "Host endpoint returns the business object to its bridge");
-    await first.frame.waitForFunction(() => document.querySelector("#save-state").textContent.includes("已保存"));
-    await first.page.reload();
-    first.frame = await waitRealHostFrame(first.page);
-    await first.frame.waitForSelector(".action-item-name");
-    assert.ok((await first.frame.locator(".action-item-name").allTextContents()).includes(name));
+    const readActions = () => first.frame.evaluate(() => window.AstrBotPluginPage.apiGet("upper/actions"));
+    const before = await readActions();
+    await first.frame.click("#tab-actions");
+    const failed = first.page.waitForResponse((r) => r.url().endsWith("/upper/actions/sync") && r.request().method() === "POST");
+    await first.frame.click("#btn-sync-actions");
+    assert.equal((await failed).status(), 503);
+    await first.frame.waitForSelector("#banner:not([hidden])");
+    const after = await readActions();
+    assert.deepEqual(after.actions, before.actions);
+    assert.equal(after.revision, before.revision);
 
     await first.frame.click("#tab-settings");
     const newTimeout = settings.settings.model_timeout_s === 31 ? "32" : "31";
@@ -1520,52 +1521,21 @@ if (MODE === "real_host") test("real Host page: configure offline, persist, conf
     first.frame = await waitRealHostFrame(first.page);
     await first.frame.click("#tab-prompts");
     await first.frame.waitForFunction((value) => document.querySelector("#prompt-routing").value === value, prompt);
-    await first.frame.click("#tab-actions");
-
-    // Both pages hold the same revision. Only the first save may advance it.
-    second = await openRealHostPage(runtime.browser);
-    await newActionDraft(first.frame);
-    await fillAction(first.frame, { name: `${name} first`, level: "skill" });
-    await newActionDraft(second.frame);
-    await fillAction(second.frame, { name: `${name} stale`, level: "skill" });
-    await first.frame.click("#btn-save-action");
-    await first.frame.waitForFunction(() => document.querySelector("#save-state").textContent.includes("已保存"));
-    await second.frame.click("#btn-save-action");
-    await second.frame.waitForSelector("#banner:not([hidden])");
-    assert.match(await second.frame.textContent("#banner-text"), /其他页面更新/);
-    assert.equal(await second.frame.inputValue("#field-name"), `${name} stale`);
-
-    // Inject only the response failure, while keeping the real iframe/bridge.
-    await first.page.route("**/upper/actions/save", (route) => route.fulfill({
-      status: 503, contentType: "application/json",
-      body: JSON.stringify({ status: "error", message: "[UPPER:dependency_unavailable] fixture failure" }),
-    }));
-    await newActionDraft(first.frame);
-    await fillAction(first.frame, { name: `${name} preserved`, level: "skill" });
-    await first.frame.click("#btn-save-action");
-    await first.frame.waitForSelector("#banner:not([hidden])");
-    assert.match(await first.frame.textContent("#banner-text"), /依赖/);
-    assert.equal(await first.frame.inputValue("#field-name"), `${name} preserved`);
-    await first.page.unroute("**/upper/actions/save");
-    await first.page.route("**/upper/actions/save", (route) => route.abort("failed"));
-    await first.frame.click("#btn-save-action");
-    await first.frame.waitForFunction(() => document.querySelector("#save-state").textContent.includes("草稿已保留"));
-    assert.equal(await first.frame.inputValue("#field-name"), `${name} preserved`);
     assert.deepEqual(first.errors, []);
     fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
     await first.page.screenshot({ path: path.join(ARTIFACT_DIR, "real-host.png") });
-    evidence.push({ file: "real-host.png", area: "real_host", note: "feature-off persistence, conflicts, anonymous refusal and failed draft retention", assertion: "Page→bridge→API→store" });
+    evidence.push({ file: "real-host.png", area: "real_host", note: "offline sync failure, anonymous refusal and settings/prompt persistence", assertion: "Page→bridge→API→store" });
   } finally {
     fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
     fs.writeFileSync(path.join(ARTIFACT_DIR, "real-host-initial-requests.json"),
-      JSON.stringify([...first.requests, ...(second?.requests || [])], null, 2));
-    if (second) await second.context.close();
+      JSON.stringify(first.requests, null, 2));
     await first.context.close();
   }
 });
 
-if (MODE === "real_host") test("real Host CRUD, prompts, reload and four viewport/theme combinations", async (t) => {
+if (MODE === "real_host" && process.env.UPPER_HOST_TEST_ACTION_ID) test("real Host sync and edit, prompts, reload and four viewport/theme combinations", async (t) => {
   if (!requireRuntime(t)) return;
+  const actionId = process.env.UPPER_HOST_TEST_ACTION_ID;
   const session = await openRealHostPage(runtime.browser);
   const requests = [];
   session.page.on("response", async (response) => {
@@ -1584,8 +1554,13 @@ if (MODE === "real_host") test("real Host CRUD, prompts, reload and four viewpor
   }
   try {
     const name = `真实基础动作 ${Date.now()}`;
-    await newActionDraft(session.frame);
-    await fillAction(session.frame, {name, level:"primitive", actionId:"ex.acceptance.description"});
+    await session.frame.click("#tab-actions");
+    const synced = await clickSave("#btn-sync-actions", "/upper/actions/sync");
+    const registered = synced.actions.find((item) => item.action_id === actionId);
+    assert.ok(registered, `test EX did not register ${actionId}`);
+    await session.frame.locator(".action-item-button").filter({ hasText: registered.name }).first().click();
+    assert.equal(await session.frame.inputValue("#field-action-id"), actionId);
+    await fillAction(session.frame, {name});
     await session.frame.fill("#field-stages", "寻找、对齐、抓取");
     await session.frame.fill("#field-skill", "# 独立说明\n只用于目录验收。\n".repeat(12));
     await session.frame.click("#btn-add-param");
@@ -1608,19 +1583,8 @@ if (MODE === "real_host") test("real Host CRUD, prompts, reload and four viewpor
     assert.equal(action.enabled,false);
     assert.equal(action.description,"修改后的基础动作说明");
 
-    // A distinct skill has no execution identity and is editable/deletable.
-    await newActionDraft(session.frame);
-    await fillAction(session.frame,{name:`${name} skill`,level:"skill",skill:"# 单独 Skill\n分阶段组织。"});
-    const skill = await clickSave("#btn-save-action", "/upper/actions/save");
-    catalog = await read("upper/actions");
-    assert.equal(catalog.actions.find((a) => a.action_ref===skill.action_ref).action_id,null);
-    await session.frame.fill("#field-skill","# 已编辑 Skill\n只描述，不执行。");
-    await clickSave("#btn-save-action", "/upper/actions/save");
-    await session.frame.click("#btn-delete-action");
-    await session.frame.waitForSelector("#confirm-dialog[open]");
-    await clickSave("#confirm-ok", "/upper/actions/delete");
-    catalog = await read("upper/actions");
-    assert.ok(!catalog.actions.some((a) => a.action_ref===skill.action_ref));
+    const resynced = await clickSave("#btn-sync-actions", "/upper/actions/sync");
+    assert.equal(resynced.actions.find((a) => a.action_ref === created.action_ref).name, name);
 
     await session.frame.click("#tab-prompts");
     for (const kind of ["routing","planning"]) {
@@ -1675,7 +1639,7 @@ if (MODE === "real_host") test("real Host CRUD, prompts, reload and four viewpor
         fs.mkdirSync(ARTIFACT_DIR,{recursive:true});
         const file=`real-host-${width}-${theme}.png`;
         await session.page.screenshot({path:path.join(ARTIFACT_DIR,file)});
-        evidence.push({file,area:"real_host",assertion:"real CRUD/reload, reachable save and no horizontal overflow"});
+        evidence.push({file,area:"real_host",assertion:"real sync/edit/reload, reachable save and no horizontal overflow"});
       }
     }
     assert.deepEqual(session.errors,[]);

@@ -666,6 +666,10 @@ class _UpperActionRepository:
     def __init__(self, catalog: Any) -> None:
         self._catalog = catalog
 
+    @property
+    def registered_ids(self) -> bool:
+        return bool(getattr(self._catalog, "registered_ids", False))
+
     def snapshot(self) -> dict[str, Any]:
         snapshot = self._catalog.snapshot()
         return {"records": [entry.record.to_dict() for entry in snapshot.entries],
@@ -683,6 +687,9 @@ class _UpperActionRepository:
     def delete(self, action_ref: str, expected_revision: int) -> Any:
         return self._catalog.delete(action_ref, expected_revision)
 
+    def reconcile(self, rows: list[dict[str, Any]], expected_revision: int) -> dict[str, int]:
+        return self._catalog.reconcile(rows, expected_revision)
+
 
 class _UpperApiOwner:
     def api_dependencies(self, plugin: "AstrBotEXInteractionPlugin") -> Any:
@@ -698,6 +705,7 @@ class _UpperApiOwner:
             actions=_UpperActionRepository(self.catalog),
             plans=_UpperPlanRepository(self.store) if self.store is not None else None,
             ex_availability=plugin.upper_ex_availability,
+            ex_action_directory=plugin.upper_action_directory,
             runtime_status=plugin.upper_runtime_status,
             prompt_defaults=plugin.upper_prompt_defaults,
             # None lets B07 use the Host's own provider listing, which already
@@ -758,7 +766,7 @@ class UpperModuleFactory:
 
     SYMBOLS: dict[str, tuple[str, str]] = {
         "settings_repository": ("upper_settings", "SettingsRepository"),
-        "catalog": ("action_catalog", "ActionCatalog"),
+        "catalog": ("action_catalog", "RegisteredActionCatalog"),
         "prompts": ("upper_prompts", "PromptAssembler"),
         "store": ("upper_store", "UpperStore"),
         "models": ("upper_models", "UpperModels"),
@@ -1559,23 +1567,23 @@ class AstrBotEXInteractionPlugin(star.Star):
     def upper_ex_availability(self) -> dict[str, Any]:
         """What the page may show about EX. Never an execution claim.
 
-        Action ids come from the last capability read the control channel did,
-        because the page handler is synchronous and a fresh read would be a
-        network call inside a web request.
+        Capability metadata comes from the last read of the configured peer.
+        A plain page read does not query EX or change the registered directory.
         """
         control = getattr(self._upper, "control", None)
         if control is None:
             return {"state": "unknown", "catalog_version": None,
                     "action_ids": [], "checked_at": None}
         try:
-            online = bool(control.online_peers())
+            online = control.peer in control.online_peers()
         except Exception:  # noqa: BLE001 - a status probe must never raise
             online = False
         summary = self._upper_capabilities or {}
         return {
             "state": "online" if online else "offline",
             "catalog_version": summary.get("catalog_version"),
-            "action_ids": list(summary.get("action_ids") or []),
+            "action_ids": [row["action_id"] for row in (summary.get("actions") or [])
+                           if isinstance(row, dict) and isinstance(row.get("action_id"), str)],
             "checked_at": self._upper_capabilities_at,
         }
 
@@ -1617,12 +1625,24 @@ class AstrBotEXInteractionPlugin(star.Star):
         if control is None:
             return
         try:
-            summary = await control.capabilities()
+            summary = await control.capabilities(control.peer)
         except Exception as exc:  # noqa: BLE001 - EX may simply be offline
             logger.info("AstrBotEX upper capabilities unavailable at start (%s).", exc)
             return
         self._upper_capabilities = dict(summary)
         self._upper_capabilities_at = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+
+    async def upper_action_directory(self) -> list[dict[str, Any]]:
+        control = getattr(self._upper, "control", None)
+        if control is None:
+            raise RuntimeError("control_unavailable")
+        summary = await control.capabilities(control.peer, timeout_sec=3.0,
+                                             include_registered_actions=True)
+        if control is not getattr(self._upper, "control", None):
+            raise RuntimeError("control_reloaded")
+        self._upper_capabilities = {key: value for key, value in summary.items() if key != "registered_actions"}
+        self._upper_capabilities_at = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+        return summary["registered_actions"]
 
     def upper_public_sender_for(
         self, event: AstrMessageEvent, source: str

@@ -312,7 +312,8 @@ class ControlChannel:
     # capabilities
     # ------------------------------------------------------------------
     async def capabilities(self, peer: bytes | None = None, *, refresh: bool = False,
-                           timeout_sec: float | None = None) -> dict[str, Any]:
+                           timeout_sec: float | None = None,
+                           include_registered_actions: bool = False) -> dict[str, Any]:
         """Read the peer's read-only upper-control capability summary.
 
         Cached per peer + ``ex_session``.  The cache is dropped on close, on a
@@ -320,7 +321,7 @@ class ControlChannel:
         stale summary can never authorize a send.
         """
         target = self.resolve_peer(peer)
-        if not refresh:
+        if not refresh and not include_registered_actions:
             cached = self._cache.get(target)
             if cached is not None:
                 cached_at, summary = cached
@@ -329,6 +330,8 @@ class ControlChannel:
                 self._cache.pop(target, None)
 
         request = {"schema": SCHEMA_VERSION}
+        if include_registered_actions:
+            request["include_registered_actions"] = True
         try:
             reply = await self.channel.request(
                 CAPABILITIES_METHOD, request, peer=target,
@@ -348,7 +351,10 @@ class ControlChannel:
             raise ControlError("capabilities_unavailable") from exc
 
         summary = self._validate_capabilities(reply.payload)
-        self._cache[target] = (self._clock(), summary)
+        if include_registered_actions and not isinstance(summary.get("registered_actions"), list):
+            raise ControlError("action_catalog_unsupported")
+        self._cache[target] = (self._clock(), {key: value for key, value in summary.items()
+                                             if key != "registered_actions"})
         return summary
 
     @staticmethod
@@ -356,7 +362,9 @@ class ControlChannel:
         if not isinstance(payload, dict):
             raise ControlError("capabilities_unavailable")
         if payload.get("ok") is False:
-            code = payload.get("error")
+            code = payload.get("error_code") or payload.get("error")
+            if not isinstance(code, str):
+                code = "capabilities_unavailable"
             raise ControlError(code if code in DEFINITE_REJECTIONS else "capabilities_unavailable")
         ex_session = payload.get("ex_session")
         if not _wire_id(ex_session):

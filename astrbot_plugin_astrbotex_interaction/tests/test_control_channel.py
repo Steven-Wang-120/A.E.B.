@@ -386,6 +386,26 @@ class ControlChannelTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ControlError, "backend_unsupported"):
             await self.channel.capabilities(b"ex-control")
 
+    async def test_action_directory_is_requested_explicitly_without_using_the_cache(self):
+        reply = {
+            "ok": True, "ex_session": "ex-1", "input_ready": False,
+            "methods": ["upper.capabilities.get", "upper.steps.inject"],
+        }
+        peer = await self.peer_with(capabilities=reply)
+        await self.channel.capabilities(b"ex-control")
+        reply["registered_actions"] = [{"action_id": "test.move.v2", "available": True}]
+        first = await self.channel.capabilities(b"ex-control", include_registered_actions=True)
+        self.assertEqual(first["registered_actions"], reply["registered_actions"])
+        self.assertNotIn("registered_actions", await self.channel.capabilities(b"ex-control"))
+        reply["registered_actions"] = []
+        second = await self.channel.capabilities(b"ex-control", include_registered_actions=True)
+        self.assertEqual(second["registered_actions"], [])
+        del reply["registered_actions"]
+        with self.assertRaisesRegex(ControlError, "action_catalog_unsupported"):
+            await self.channel.capabilities(b"ex-control", include_registered_actions=True)
+        calls = [m["payload"] for m in peer.requests if m["method"] == "upper.capabilities.get"]
+        self.assertEqual([m.get("include_registered_actions") for m in calls], [None, True, True, True])
+
     async def test_capabilities_without_peer_fail_explicitly(self):
         with self.assertRaisesRegex(ControlError, "peer_unavailable"):
             await self.channel.capabilities(None)
