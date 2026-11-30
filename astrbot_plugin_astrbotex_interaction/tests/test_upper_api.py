@@ -1,6 +1,6 @@
 """Contract tests for the B07 Dashboard management API.
 
-Scope: unit_fake.  The tests drive the ten handlers through a recording
+Scope: unit_fake.  The tests drive the handlers through a recording
 responder that mirrors the Host envelope, so the assertions cover HTTP status,
 the stable ``[UPPER:code]`` message prefix and the response shape without
 needing a live AstrBot process.  ``real_host`` evidence is produced separately
@@ -13,6 +13,7 @@ import copy
 import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 WORK_ROOT = Path(__file__).resolve().parents[2]
@@ -27,6 +28,8 @@ from astrbot_plugin_astrbotex_interaction.upper_api import (  # noqa: E402
     UpperApiDependencies,
     register_upper_api,
 )
+from astrbot_plugin_astrbotex_interaction.action_catalog import RegisteredActionCatalog  # noqa: E402
+from astrbot_plugin_astrbotex_interaction.upper_prompts import PromptAssembler  # noqa: E402
 
 
 # --------------------------------------------------------------------------
@@ -228,9 +231,10 @@ class UpperApiTestCase(unittest.IsolatedAsyncioTestCase):
         body: dict[str, Any] | None = None,
         params: dict[str, Any] | None = None,
         settings: FakeSettingsRepository | None = None,
-        catalog: FakeActionCatalog | None = None,
+        catalog: FakeActionCatalog | RegisteredActionCatalog | None = None,
         plans: FakePlanRepository | None = None,
         ex_availability: Any = None,
+        ex_action_directory: Any = None,
         runtime_status: Any = None,
         prompt_defaults: Any = None,
     ) -> tuple[UpperApi, RecordingResponder]:
@@ -241,6 +245,7 @@ class UpperApiTestCase(unittest.IsolatedAsyncioTestCase):
             actions=catalog if catalog is not None else FakeActionCatalog(),
             plans=plans if plans is not None else FakePlanRepository(),
             ex_availability=ex_availability,
+            ex_action_directory=ex_action_directory,
             runtime_status=runtime_status,
             prompt_defaults=prompt_defaults,
         )
@@ -452,6 +457,83 @@ def valid_record(**overrides: Any) -> dict[str, Any]:
     }
     record.update(overrides)
     return record
+
+
+class RegisteredActionEndpointTests(UpperApiTestCase):
+    async def test_explicit_sync_reconciles_exact_ids_and_preserves_brain_prompt(self) -> None:
+        with TemporaryDirectory() as directory:
+            catalog = RegisteredActionCatalog(directory)
+            calls = 0
+            keep_id = "v1:旧动作 / " + "a" * 140
+            rows = [{"action_id": keep_id, "available": True},
+                    {"action_id": "arm.remove.v2", "available": True}]
+
+            async def fetch():
+                nonlocal calls
+                calls += 1
+                return rows
+
+            def api(body=None):
+                return self.build(catalog=catalog, body=body, ex_action_directory=fetch)[0]
+
+            initial = self.assert_ok(await api().get_actions())
+            self.assertEqual(initial["actions"], [])
+            self.assertEqual(calls, 0)
+            first = self.assert_ok(await api({"expected_revision": initial["revision"]}).sync_actions())
+            self.assertEqual(first["sync"], {"added": 2, "removed": 0})
+            action = next(row for row in first["actions"] if row["action_id"] == keep_id)
+            self.assertEqual(action["skill_markdown"], "")
+            action.pop("ex_available")
+            action.update(name="张开夹爪", skill_markdown="移到物体正上方时选择这个动作。")
+            invalid = dict(action, action_id="arm.forged.v2")
+            self.assert_error(await api({"expected_revision": first["revision"],
+                                         "record": invalid}).save_action(), "invalid_request", 400)
+            self.assert_error(await api({"expected_revision": first["revision"],
+                                         "record": dict(action, action_ref="forged-ref")}).save_action(),
+                              "invalid_request", 400)
+            saved = self.assert_ok(await api({"expected_revision": first["revision"],
+                                              "record": action}).save_action())
+            self.assertEqual(calls, 1)
+            rows = [{"action_id": keep_id, "available": False},
+                    {"action_id": "arm.new.v2", "available": True}]
+            updated = self.assert_ok(await api({"expected_revision": saved["revision"]}).sync_actions())
+            self.assertEqual(updated["sync"], {"added": 1, "removed": 1})
+            self.assertEqual({row["action_id"] for row in updated["actions"]}, {keep_id, "arm.new.v2"})
+            unchanged = self.assert_ok(await api({"expected_revision": updated["revision"]}).sync_actions())
+            self.assertEqual(unchanged["revision"], updated["revision"])
+            self.assertEqual(unchanged["sync"], {"added": 0, "removed": 0})
+
+            catalog = RegisteredActionCatalog(directory)
+            self.assertEqual(self.assert_ok(await api().get_actions()),
+                             {key: value for key, value in updated.items() if key != "sync"})
+            planning = PromptAssembler().build({}, catalog.snapshot()).planning_prompt
+            self.assertIn(f'### {action["action_ref"]} | 张开夹爪', planning)
+            self.assertIn("移到物体正上方时选择这个动作。", planning)
+
+            rows = []
+            empty = self.assert_ok(await api({"expected_revision": updated["revision"]}).sync_actions())
+            self.assertEqual(empty["sync"], {"added": 0, "removed": 2})
+            self.assertEqual(empty["actions"], [])
+
+    async def test_bad_or_failed_sync_leaves_directory_and_revision_unchanged(self) -> None:
+        with TemporaryDirectory() as directory:
+            catalog = RegisteredActionCatalog(directory)
+            row = {"action_id": "arm.move.v2", "available": True}
+            catalog.reconcile([row], catalog.revision())
+            before = catalog.snapshot()
+
+            async def offline():
+                raise TimeoutError()
+
+            async def duplicate():
+                return [row, row]
+
+            for fetch, code, status in ((offline, "dependency_unavailable", 503),
+                                        (duplicate, "invalid_request", 400)):
+                api, _ = self.build(catalog=catalog, ex_action_directory=fetch,
+                                    body={"expected_revision": before.revision})
+                self.assert_error(await api.sync_actions(), code, status)
+                self.assertEqual(catalog.snapshot(), before)
 
 
 class ActionEndpointTests(UpperApiTestCase):
@@ -732,14 +814,15 @@ class PlanEndpointTests(UpperApiTestCase):
 
 
 class RegistrationTests(UpperApiTestCase):
-    def test_registers_ten_prefixed_routes(self) -> None:
+    def test_registers_prefixed_routes_including_action_sync(self) -> None:
         context = FakeContext()
         registration = register_upper_api(context, UpperApiDependencies(), responder=RecordingResponder())
-        self.assertEqual(len(context.registered_web_apis), 10)
+        self.assertEqual(len(context.registered_web_apis), len(ROUTE_SPECS))
         routes = {entry[0] for entry in context.registered_web_apis}
+        self.assertIn(f"/{PLUGIN_NAME}/upper/actions/sync", routes)
         for route, _methods in ROUTE_SPECS:
             self.assertIn(f"/{PLUGIN_NAME}/{route}", routes)
-        self.assertEqual(len(registration.routes), 10)
+        self.assertEqual(len(registration.routes), len(ROUTE_SPECS))
         self.assertEqual(registration.plugin_name, PLUGIN_NAME)
 
     def test_reregistration_replaces_instead_of_stacking(self) -> None:
@@ -747,7 +830,7 @@ class RegistrationTests(UpperApiTestCase):
         register_upper_api(context, UpperApiDependencies(), responder=RecordingResponder())
         first = dict((entry[0], entry[1]) for entry in context.registered_web_apis)
         registration = register_upper_api(context, UpperApiDependencies(), responder=RecordingResponder())
-        self.assertEqual(len(context.registered_web_apis), 10)
+        self.assertEqual(len(context.registered_web_apis), len(ROUTE_SPECS))
         second = dict((entry[0], entry[1]) for entry in context.registered_web_apis)
         # Every handler must be re-bound to the newest plugin instance.
         for route, handler in second.items():

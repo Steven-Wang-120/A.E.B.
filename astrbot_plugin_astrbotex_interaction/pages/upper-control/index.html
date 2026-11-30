@@ -69,30 +69,16 @@
                   autocomplete="off"
                 />
               </div>
-              <div class="chips" role="group" aria-label="按层次筛选">
-                <button type="button" class="chip-toggle" data-level="all" aria-pressed="true">
-                  全部
-                </button>
-                <button type="button" class="chip-toggle" data-level="primitive" aria-pressed="false">
-                  原子动作
-                </button>
-                <button type="button" class="chip-toggle" data-level="basic" aria-pressed="false">
-                  基础动作
-                </button>
-                <button type="button" class="chip-toggle" data-level="skill" aria-pressed="false">
-                  技能说明
-                </button>
-              </div>
-              <button type="button" class="btn btn-primary btn-block" id="btn-new-action">
-                <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg> 新增动作
+              <button type="button" class="btn btn-primary btn-block" id="btn-sync-actions" disabled>
+                从 EX 获取
               </button>
             </div>
             <ul class="action-list" id="action-list" aria-label="动作条目"></ul>
-            <p class="empty" id="action-empty" hidden>还没有动作条目。</p>
+            <p class="empty" id="action-empty" hidden>暂无动作。点击「从 EX 获取」同步注册目录。</p>
           </div>
 
           <div class="editor-col">
-            <div class="editor-placeholder" id="editor-empty"><span class="placeholder-icon"><svg class="icon" aria-hidden="true"><use href="#icon-cube"></use></svg></span><h2>从一个动作开始</h2><p>选择左侧条目查看详情，或新增动作整理你的编排能力。</p><span class="placeholder-note">动作说明 · 参数 · Skill Markdown</span></div>
+            <div class="editor-placeholder" id="editor-empty"><span class="placeholder-icon"><svg class="icon" aria-hidden="true"><use href="#icon-cube"></use></svg></span><h2>编辑大脑的动作说明</h2><p>先从 EX 获取注册动作，再选择一项编辑名称和提示词。</p><span class="placeholder-note">显示名称 · 动作说明 · 大脑提示词</span></div>
 
             <form id="action-form" class="editor" novalidate hidden>
               <div class="editor-head">
@@ -111,32 +97,10 @@
                   <p class="error" id="error-name" role="alert" hidden></p>
                 </div>
                 <div class="field">
-                  <label class="label" for="field-level">层次</label>
-                  <select id="field-level" class="input">
-                    <option value="primitive">primitive</option>
-                    <option value="basic">basic</option>
-                    <option value="skill">skill</option>
-                  </select>
-                  <p class="hint" id="hint-level">
-                    primitive / basic 关联 EX 已有动作；skill 是独立说明，不含可执行 ID。
-                  </p>
-                  <p class="error" id="error-level" role="alert" hidden></p>
+                  <label class="label" for="field-action-id">EX 注册 ID</label>
+                  <input id="field-action-id" class="input mono" type="text" readonly aria-describedby="hint-action-id" />
+                  <p class="hint" id="hint-action-id">由 EX 注册。编辑名称不会改变这个 ID。</p>
                 </div>
-              </div>
-
-              <div class="field" id="field-action-id-wrap">
-                <label class="label" for="field-action-id">EX action_id</label>
-                <input
-                  id="field-action-id"
-                  class="input mono"
-                  type="text"
-                  maxlength="128"
-                  aria-describedby="hint-action-id"
-                />
-                <p class="hint" id="hint-action-id">
-                  只填写 EX 已注册的动作 ID。此处不提交执行权限或机器契约。
-                </p>
-                <p class="error" id="error-action-id" role="alert" hidden></p>
               </div>
 
               <div class="field">
@@ -189,7 +153,7 @@
               </fieldset>
 
               <div class="field">
-                <label class="label" for="field-skill">Skill Markdown</label>
+                <label class="label" for="field-skill">大脑提示词（Markdown）</label>
                 <textarea
                   id="field-skill"
                   class="input textarea mono tall"
@@ -198,7 +162,7 @@
                   aria-describedby="hint-skill"
                 ></textarea>
                 <p class="hint" id="hint-skill">
-                  与公共提示词分区维护；这里的内容只进入动作说明，不覆盖公共规范。
+                  告诉规划 LLM 什么时候选用这个动作。EX 的解析提示词在 EX 单独编辑。
                 </p>
                 <div class="preview-toggle">
                   <button type="button" class="btn btn-ghost" id="btn-preview-skill" aria-expanded="false">
@@ -219,7 +183,6 @@
 
               <div class="editor-footer">
                 <button type="button" class="btn btn-primary" id="btn-save-action">保存</button>
-                <button type="button" class="btn btn-danger" id="btn-delete-action">删除条目</button>
                 <button type="button" class="btn btn-ghost" id="btn-discard-action">丢弃草稿</button>
                 <span class="save-state" id="save-state" role="status" aria-live="polite"></span>
               </div>

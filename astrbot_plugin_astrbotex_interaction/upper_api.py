@@ -43,6 +43,7 @@ ROUTE_SPECS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("upper/settings/save", ("POST",)),
     ("upper/providers", ("GET",)),
     ("upper/actions", ("GET",)),
+    ("upper/actions/sync", ("POST",)),
     ("upper/actions/save", ("POST",)),
     ("upper/actions/delete", ("POST",)),
     ("upper/prompts", ("GET",)),
@@ -56,6 +57,7 @@ _HANDLER_NAMES = {
     "upper/settings/save": "save_settings",
     "upper/providers": "get_providers",
     "upper/actions": "get_actions",
+    "upper/actions/sync": "sync_actions",
     "upper/actions/save": "save_action",
     "upper/actions/delete": "delete_action",
     "upper/prompts": "get_prompts",
@@ -271,6 +273,8 @@ class UpperApiDependencies:
     #: ``() -> {"state": "online"|"offline"|"unknown", "catalog_version": str|None,
     #:          "action_ids": [str], "checked_at": str|None}``
     ex_availability: Any = None
+    #: ``async () -> list[dict]`` from the trusted EX control connection.
+    ex_action_directory: Any = None
     #: ``() -> {"control_state": str, "control_enabled": bool, "control_peer": str|None,
     #:          "ex_session": str|None, "input_ready": bool, "last_delivery": dict|None}``
     runtime_status: Any = None
@@ -547,7 +551,7 @@ def _validate_parameters(value: Any) -> list[dict[str, Any]]:
     return cleaned
 
 
-def _validate_action_record(raw: Any) -> dict[str, Any]:
+def _validate_action_record(raw: Any, *, registered_id: str | None = None) -> dict[str, Any]:
     record = _require_mapping(raw, "record")
     for key in record:
         lowered = str(key).lower()
@@ -580,7 +584,11 @@ def _validate_action_record(raw: Any) -> dict[str, Any]:
 
     action_id: str | None
     raw_action_id = record.get("action_id")
-    if raw_action_id in (None, ""):
+    if registered_id is not None:
+        if raw_action_id != registered_id:
+            raise UpperApiError("invalid_request", "EX 注册 ID 不能修改")
+        action_id = registered_id
+    elif raw_action_id in (None, ""):
         action_id = None
     else:
         action_id = _restricted_id(raw_action_id, "action_id")
@@ -1021,6 +1029,8 @@ class UpperApi:
         records = _get(snapshot, "records")
         if records is None:
             records = _get(snapshot, "actions")
+        if records is None:
+            records = _get(snapshot, "entries")
         if records is None and isinstance(snapshot, (list, tuple)):
             records = snapshot
         revision = _as_int(_get(snapshot, "revision"))
@@ -1029,6 +1039,8 @@ class UpperApi:
         version = _get(snapshot, "catalog_version") or _get(snapshot, "version") or ""
         clean: list[dict[str, Any]] = []
         for item in records or []:
+            if callable(getattr(item, "to_dict", None)):
+                item = item.to_dict()
             if not isinstance(item, Mapping):
                 continue
             clean.append(
@@ -1043,6 +1055,7 @@ class UpperApi:
                     "skill_markdown": item.get("skill_markdown", ""),
                     "enabled": bool(item.get("enabled", True)),
                     "revision": _as_int(item.get("revision")),
+                    **({"ex_available": item["ex_available"]} if type(item.get("ex_available")) is bool else {}),
                 }
             )
         return clean, revision, str(version)
@@ -1076,15 +1089,34 @@ class UpperApi:
         return await self._dispatch(self._get_actions)
 
     async def _get_actions(self) -> Any:
+        return self._ok(self._action_data())
+
+    def _action_data(self) -> dict[str, Any]:
         records, revision, version = self._catalog_view()
-        return self._ok(
-            {
-                "actions": records,
-                "revision": revision,
-                "catalog_version": version,
-                "ex_availability": self._ex_availability(),
-            }
-        )
+        return {"actions": records, "revision": revision, "catalog_version": version,
+                "ex_availability": self._ex_availability()}
+
+    async def sync_actions(self) -> Any:
+        return await self._dispatch(self._sync_actions)
+
+    async def _sync_actions(self) -> Any:
+        catalog = self._require("actions")
+        fetch = self._require("ex_action_directory")
+        payload = _require_mapping(await self.request.json(default={}), "请求体")
+        expected_revision = _require_revision(payload.get("expected_revision"))
+        _, revision, _ = self._catalog_view()
+        if expected_revision != revision:
+            raise UpperApiError("revision_conflict", "动作目录已被其他页面更新，请重新载入")
+        try:
+            rows = await fetch()
+        except Exception as exc:
+            if getattr(exc, "code", None) == "action_catalog_unsupported":
+                message = "当前 EX 版本不支持获取已注册动作，原列表已保留。"
+            else:
+                message = "无法连接 EX 获取已注册动作，原列表已保留。请检查控制连接。"
+            raise UpperApiError("dependency_unavailable", message) from None
+        result = self._repository_call("动作同步", lambda: catalog.reconcile(rows, expected_revision))
+        return self._ok({**self._action_data(), "sync": result})
 
     async def save_action(self) -> Any:
         return await self._dispatch(self._save_action)
@@ -1093,11 +1125,17 @@ class UpperApi:
         catalog = self._require("actions")
         payload = _require_mapping(await self.request.json(default={}), "请求体")
         expected_revision = _require_revision(payload.get("expected_revision"))
-        record = _validate_action_record(payload.get("record"))
-
-        _, current_revision, _ = self._catalog_view()
+        records, current_revision, _ = self._catalog_view()
         if expected_revision != current_revision:
             raise UpperApiError("revision_conflict", "动作目录已被其他页面更新，请重新载入")
+        raw = _require_mapping(payload.get("record"), "record")
+        registered_id = None
+        if getattr(catalog, "registered_ids", False):
+            current = next((row for row in records if row["action_ref"] == raw.get("action_ref")), None)
+            if current is None:
+                raise UpperApiError("invalid_request", "只能编辑已从 EX 获取的动作")
+            registered_id = current["action_id"]
+        record = _validate_action_record(raw, registered_id=registered_id)
 
         result = self._repository_call(
             "action save", lambda: catalog.save(record, expected_revision)
@@ -1348,7 +1386,8 @@ _DESCRIPTIONS = {
     "upper/settings/save": "Save upper-control settings with revision CAS",
     "upper/providers": "List configured Host chat providers (ids only, no secrets)",
     "upper/actions": "Read the AEB action catalog and EX availability",
-    "upper/actions/save": "Create or update one AEB action record",
+    "upper/actions/sync": "Synchronize registered EX action IDs on request",
+    "upper/actions/save": "Edit the LLM description of a synchronized EX action",
     "upper/actions/delete": "Delete one AEB action record",
     "upper/prompts": "Read routing and planning prompts with source and hash",
     "upper/prompts/save": "Save one prompt override",
@@ -1364,7 +1403,7 @@ def register_upper_api(
     responder: Any = None,
     request_proxy: Any = None,
 ) -> UpperApiRegistration:
-    """Register the ten upper endpoints on the Host ``Context``.
+    """Register the upper endpoints on the Host ``Context``.
 
     Called by B10 from the plugin lifecycle.  Registering twice with the same
     routes replaces the previous handlers, so a plugin reload does not stack

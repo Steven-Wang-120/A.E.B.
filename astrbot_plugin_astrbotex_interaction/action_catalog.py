@@ -94,6 +94,20 @@ _ACTION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _VERSION_RE = re.compile(r"^[0-9a-f]{64}$")
 
 MAX_NAME_CHARS = 200
+
+
+def _is_registered_id(value: Any) -> bool:
+    # EX legacy Topic declarations accept opaque, bounded text IDs. Do not
+    # normalize them or use them as paths; only action_ref names a directory.
+    if not isinstance(value, str) or not 1 <= len(value) <= 256 or value != value.strip():
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeError:
+        return False
+    return True
+
+
 MAX_DESCRIPTION_CHARS = 4000
 MAX_SKILL_CHARS = 200_000
 MAX_PARAMETERS = 64
@@ -169,6 +183,7 @@ class ActionRecord:
     skill_markdown: str = ""
     enabled: bool = True
     revision: int = 1
+    ex_available: bool | None = None
 
     def validate(self) -> "ActionRecord":
         if not isinstance(self.action_ref, str) or not _ACTION_REF_RE.match(self.action_ref):
@@ -185,7 +200,9 @@ class ActionRecord:
                     ErrorCode.INVALID_ACTION,
                     "a skill entry must not carry an action_id",
                 )
-            if not isinstance(self.action_id, str) or not _ACTION_ID_RE.match(self.action_id):
+            valid_id = (_is_registered_id(self.action_id) if self.ex_available is not None else
+                        isinstance(self.action_id, str) and _ACTION_ID_RE.fullmatch(self.action_id))
+            if not valid_id:
                 _fail(ErrorCode.INVALID_ACTION, "action_id has unsupported characters")
         if not isinstance(self.name, str) or not self.name.strip():
             _fail(ErrorCode.INVALID_ACTION, "name is required")
@@ -220,12 +237,14 @@ class ActionRecord:
             _fail(ErrorCode.INVALID_ACTION, "skill markdown must be valid UTF-8")
         if not isinstance(self.enabled, bool):
             _fail(ErrorCode.INVALID_ACTION, "enabled must be a boolean")
+        if self.ex_available is not None and (type(self.ex_available) is not bool or self.action_id is None):
+            _fail(ErrorCode.INVALID_ACTION, "EX availability requires a registered action ID")
         if type(self.revision) is not int or self.revision < 1:
             _fail(ErrorCode.INVALID_ACTION, "revision must be an integer >= 1")
         return self
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload = {
             "action_ref": self.action_ref,
             "action_id": self.action_id,
             "level": self.level,
@@ -237,6 +256,9 @@ class ActionRecord:
             "enabled": self.enabled,
             "revision": self.revision,
         }
+        if self.ex_available is not None:
+            payload["ex_available"] = self.ex_available
+        return payload
 
     @classmethod
     def parse(cls, payload: Any) -> "ActionRecord":
@@ -253,6 +275,7 @@ class ActionRecord:
             "skill_markdown",
             "enabled",
             "revision",
+            "ex_available",
         }
         unknown = sorted(set(payload) - allowed)
         if unknown:
@@ -274,6 +297,7 @@ class ActionRecord:
             skill_markdown=payload.get("skill_markdown", ""),
             enabled=payload.get("enabled", True),
             revision=payload.get("revision", 1),
+            ex_available=payload.get("ex_available"),
         ).validate()
 
     def skill_hash(self) -> str:
@@ -385,8 +409,10 @@ class ActionCatalog:
             versions/<version>/actions/<action_ref>/SKILL.md
     """
 
+    directory = CATALOG_ROOT
+
     def __init__(self, data_root: str | os.PathLike[str], *, clock=None) -> None:
-        self._root = Path(data_root) / CATALOG_DIR / CATALOG_ROOT
+        self._root = Path(data_root) / CATALOG_DIR / self.directory
         self._versions = self._root / VERSIONS_DIR
         self._current = self._root / CURRENT_FILE
         self._lock = threading.RLock()
@@ -667,6 +693,10 @@ class ActionCatalog:
                     availability, reason = capability.availability_of(record)
                 elif record.action_id is None:
                     availability, reason = "described_only", "no EX action bound"
+                elif record.enabled and record.ex_available is True:
+                    availability, reason = "available", "available at last EX sync; EX checks live state"
+                elif record.enabled and record.ex_available is False:
+                    availability, reason = "unavailable", "unavailable at last EX sync; live state not checked"
                 elif record.enabled:
                     availability, reason = "unknown", "no capability snapshot"
                 else:
@@ -722,3 +752,53 @@ class ActionCatalog:
 
     def refs(self) -> tuple[str, ...]:
         return tuple(record.action_ref for record in self.records())
+
+
+class RegisteredActionCatalog(ActionCatalog):
+    """The last explicitly synchronized EX directory, with A.E.B prompt edits."""
+
+    directory = "ex-catalog"
+    registered_ids = True
+
+    def reconcile(self, rows: Any, expected_revision: int) -> dict[str, int]:
+        registered: dict[str, bool] = {}
+        if not isinstance(rows, list):
+            _fail(ErrorCode.INVALID_ACTION, "invalid EX action directory")
+        for row in rows:
+            action_id = row.get("action_id") if isinstance(row, dict) else None
+            if (not _is_registered_id(action_id)
+                    or action_id in registered or type(row.get("available")) is not bool):
+                _fail(ErrorCode.INVALID_ACTION, "invalid or duplicate registered action ID")
+            registered[action_id] = row["available"]
+
+        with self._lock:
+            previous = {record.action_id: record for record in self.records()}
+            revision = self._check_revision(expected_revision)
+            records = {}
+            for action_id, available in registered.items():
+                record = previous.get(action_id)
+                if record is None:
+                    # EX IDs can contain characters that are not safe in a directory name.
+                    ref = "ex-" + hashlib.sha256(action_id.encode("utf-8")).hexdigest()[:40]
+                    name = " ".join(action_id.split())[:128].strip()
+                    record = ActionRecord(ref, "primitive", name, action_id=action_id,
+                                          ex_available=available).validate()
+                elif record.ex_available != available:
+                    record = replace(record, ex_available=available, revision=record.revision + 1)
+                records[record.action_ref] = record
+            if records != {record.action_ref: record for record in previous.values()}:
+                self._publish(records, revision=revision + 1)
+            return {"added": len(registered.keys() - previous.keys()),
+                    "removed": len(previous.keys() - registered.keys())}
+
+    def save(self, record: ActionRecord | Mapping[str, Any], expected_revision: int) -> CatalogSnapshot:
+        fields = record if isinstance(record, Mapping) else record.to_dict()
+        with self._lock:
+            previous = next((item for item in self.records() if item.action_ref == fields.get("action_ref")), None)
+            self._check_revision(expected_revision)
+            if previous is None or (fields.get("action_id"), fields.get("level")) != (previous.action_id, previous.level):
+                _fail(ErrorCode.INVALID_ACTION, "only existing EX action descriptions can be edited")
+            return super().save(dict(fields, ex_available=previous.ex_available), expected_revision)
+
+    def delete(self, action_ref: str, expected_revision: int) -> CatalogSnapshot:
+        _fail(ErrorCode.INVALID_ACTION, "synchronize to remove actions deleted from EX")

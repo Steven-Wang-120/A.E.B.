@@ -17,7 +17,7 @@ const ENDPOINT = {
   settingsSave: "upper/settings/save",
   actions: "upper/actions",
   actionsSave: "upper/actions/save",
-  actionsDelete: "upper/actions/delete",
+  actionsSync: "upper/actions/sync",
   prompts: "upper/prompts",
   promptsSave: "upper/prompts/save",
   plans: "upper/plans",
@@ -80,7 +80,7 @@ const state = {
   actions: { records: [], revision: 0, catalogVersion: "", ex: null },
   prompts: null,
   plans: { items: [], nextCursor: null },
-  filter: { text: "", level: "all" },
+  filter: { text: "" },
   draft: null,
   draftBase: null,
   selectedPlanId: null,
@@ -324,7 +324,7 @@ function renderStatus() {
     setText($("status-ex-text"), "EX 未知");
   } else if (ex.state === "online") {
     exChip.dataset.state = "ok";
-    setText($("status-ex-text"), `EX 在线 · ${(ex.action_ids || []).length} 个动作`);
+    setText($("status-ex-text"), "EX 在线");
   } else {
     exChip.dataset.state = "warn";
     setText($("status-ex-text"), "EX 离线");
@@ -388,24 +388,9 @@ function renderOverview() {
 
 /* ─────────────────────────────── actions ─────────────────────────────── */
 
-function emptyDraft() {
-  return {
-    action_ref: null,
-    action_id: null,
-    level: "primitive",
-    name: "",
-    description: "",
-    parameters: [],
-    usage_stages: [],
-    skill_markdown: "",
-    enabled: true,
-  };
-}
-
 function visibleRecords() {
   const text = state.filter.text.trim().toLowerCase();
   return state.actions.records.filter((record) => {
-    if (state.filter.level !== "all" && record.level !== state.filter.level) return false;
     if (!text) return true;
     return [record.name, record.description, record.action_id, record.action_ref]
       .filter(Boolean)
@@ -429,10 +414,7 @@ function renderActionList() {
     setText(item.querySelector(".action-item-level"), { primitive: "原子", basic: "基础", skill: "技能" }[record.level] || record.level);
     const meta = record.action_id ? `${record.level} · ${record.action_id}` : record.level;
     setText(item.querySelector(".action-item-meta"), meta);
-    const active =
-      state.draft &&
-      ((state.draft.action_ref && state.draft.action_ref === record.action_ref) ||
-        (!state.draft.action_ref && state.draft.action_id === record.action_id));
+    const active = state.draft?.action_ref === record.action_ref;
     if (active) button.setAttribute("aria-current", "true");
     button.addEventListener("click", () => selectRecord(record.action_ref));
     list.appendChild(item);
@@ -442,7 +424,7 @@ function renderActionList() {
   if (!rows.length) {
     setText(
       $("action-empty"),
-      state.actions.records.length ? "没有匹配的条目。" : "还没有动作条目。",
+      state.actions.records.length ? "没有匹配的条目。" : "暂无动作。点击「从 EX 获取」同步注册目录。",
     );
   }
 }
@@ -469,6 +451,7 @@ async function guardDraft() {
 }
 
 async function selectRecord(actionRef) {
+  if (state.busy.syncActions) return;
   if (!(await guardDraft())) return;
   const record = state.actions.records.find((item) => item.action_ref === actionRef);
   if (!record) return;
@@ -478,13 +461,38 @@ async function selectRecord(actionRef) {
   renderEditor();
 }
 
-async function startNewAction() {
+async function syncActions() {
+  if (state.busy.syncActions || state.busy.saveAction || !state.loaded.actions) return;
   if (!(await guardDraft())) return;
-  state.draft = emptyDraft();
-  state.draftBase = emptyDraft();
+  if (state.busy.syncActions || state.busy.saveAction) return;
+  state.busy.syncActions = true;
+  const button = $("btn-sync-actions");
+  const form = $("action-form");
+  button.disabled = true;
+  form.inert = true;
+  setText(button, "获取中…");
+  let result;
+  try {
+    result = await apiPost(ENDPOINT.actionsSync, { expected_revision: state.actions.revision });
+  } finally {
+    state.busy.syncActions = false;
+    button.disabled = false;
+    form.inert = false;
+    setText(button, "从 EX 获取");
+  }
+  if (!result.ok) {
+    reportFailure(result.error, { onReload: () => refreshAll() });
+    return;
+  }
+  const selected = state.draft?.action_ref;
+  applyActionList(result.data);
+  const record = state.actions.records.find((row) => row.action_ref === selected);
+  state.draft = record ? clone(record) : null;
+  state.draftBase = record ? clone(record) : null;
   renderActionList();
   renderEditor();
-  $("field-name").focus();
+  const { added, removed } = result.data.sync;
+  toast(`已同步 ${state.actions.records.length} 项 · 新增 ${added} · 移除 ${removed}`, "ok");
 }
 
 function renderEditor() {
@@ -499,62 +507,26 @@ function renderEditor() {
   form.hidden = false;
 
   const draft = state.draft;
-  setText($("editor-title"), draft.action_ref ? "动作详情" : "新增动作");
-  setText($("action-ref-badge"), draft.action_ref || "未保存");
+  setText($("editor-title"), "动作详情");
+  setText($("action-ref-badge"), `rev ${draft.revision}`);
 
   const ex = state.actions.ex;
   const badge = $("action-ex-badge");
-  if (!ex || ex.state !== "online") {
-    badge.dataset.state = "unknown";
-    setText(badge, "EX 离线 · 仅编辑");
-  } else if (draft.action_id && (ex.action_ids || []).includes(draft.action_id)) {
-    badge.dataset.state = "ok";
-    setText(badge, "EX 已注册");
-  } else if (draft.action_id) {
-    badge.dataset.state = "warn";
-    setText(badge, "EX 未注册 · 仅描述");
-  } else {
-    badge.dataset.state = "";
-    setText(badge, "独立 Skill · 不关联可执行 ID");
-  }
+  const online = ex?.state === "online";
+  badge.dataset.state = !online ? "unknown" : draft.ex_available === false ? "warn" : "ok";
+  setText(badge, !online ? "EX 未连接 · 上次同步" : draft.ex_available === false ? "上次同步 · 暂不可用" : "已从 EX 同步");
 
   $("field-name").value = draft.name || "";
-  $("field-level").value = draft.level || "primitive";
   $("field-action-id").value = draft.action_id || "";
   $("field-description").value = draft.description || "";
   $("field-stages").value = (draft.usage_stages || []).join(", ");
   $("field-skill").value = draft.skill_markdown || "";
   $("field-enabled").checked = draft.enabled !== false;
 
-  syncLevelUi();
   renderParamRows();
   hideSkillPreview();
   setSaveState($("save-state"), "");
   clearActionErrors();
-}
-
-function syncLevelUi() {
-  const level = $("field-level").value;
-  const wrap = $("field-action-id-wrap");
-  const input = $("field-action-id");
-  const isSkill = level === "skill";
-  wrap.hidden = false;
-  input.disabled = isSkill;
-  if (isSkill) {
-    input.value = "";
-    setText(
-      $("hint-action-id"),
-      "skill 层是独立说明，不关联可执行 ID，也不会出现在 EX 动作列表里。",
-    );
-  } else {
-    setText($("hint-action-id"), "只填写 EX 已注册的动作 ID。此处不提交执行权限或机器契约。");
-  }
-  setText(
-    $("readonly-note"),
-    isSkill
-      ? "skill 层的可用性由是否启用决定；EX 动作能力仍然只读呈现。"
-      : "运行可用性来自 EX 能力快照，不能在这里勾选制造。",
-  );
 }
 
 function renderParamRows() {
@@ -606,8 +578,6 @@ function syncDraftFromForm() {
   if (!state.draft) return;
   const draft = state.draft;
   draft.name = $("field-name").value.trim();
-  draft.level = $("field-level").value;
-  draft.action_id = draft.level === "skill" ? null : $("field-action-id").value.trim() || null;
   draft.description = $("field-description").value;
   draft.usage_stages = $("field-stages")
     .value.split(",")
@@ -619,7 +589,7 @@ function syncDraftFromForm() {
 }
 
 function clearActionErrors() {
-  ["name", "level", "action-id", "description"].forEach((name) => {
+  ["name", "description"].forEach((name) => {
     setFieldError(`field-${name}`, `error-${name}`, "");
   });
 }
@@ -636,22 +606,12 @@ function validateDraft() {
   if (!draft.name) {
     fail("field-name", "error-name", "请填写名称，便于在目录里识别这个动作。");
   }
-  if (draft.level !== "skill" && !draft.action_id) {
-    fail(
-      "field-action-id",
-      "error-action-id",
-      "primitive / basic 需要填写 EX 已注册的 action_id。",
-    );
-  }
-  if (draft.action_id && /^[A-Za-z]:[\\/]|^[\\/]/.test(draft.action_id)) {
-    fail("field-action-id", "error-action-id", "这里只接受动作 ID，不接受文件路径。");
-  }
   if (firstInvalid) firstInvalid.focus();
   return !firstInvalid;
 }
 
 async function saveAction() {
-  if (state.busy.saveAction) return;
+  if (state.busy.saveAction || state.busy.syncActions) return;
   syncDraftFromForm();
   if (!validateDraft()) {
     setSaveState($("save-state"), "请先修正标红的字段。", "bad");
@@ -665,6 +625,7 @@ async function saveAction() {
   setSaveState($("save-state"), "");
 
   const record = clone(state.draft);
+  delete record.ex_available;
   const result = await apiPost(ENDPOINT.actionsSave, {
     record,
     expected_revision: state.actions.revision,
@@ -704,45 +665,6 @@ async function saveAction() {
   setSaveState($("save-state"), `已保存 · rev ${result.data.revision}`, "ok");
   renderStatus();
   toast("动作已保存。", "ok");
-}
-
-async function deleteAction() {
-  if (!state.draft || !state.draft.action_ref) {
-    toast("这个条目还没有保存，无需删除。");
-    return;
-  }
-  const proceed = await askConfirm({
-    title: `删除「${state.draft.name || state.draft.action_ref}」？`,
-    body: "只删除 AEB 本地目录条目，不会卸载或停用 EX 里的动作。删除后不能恢复。",
-    okText: "删除条目",
-    danger: true,
-  });
-  if (!proceed) return;
-
-  const result = await apiPost(ENDPOINT.actionsDelete, {
-    action_ref: state.draft.action_ref,
-    expected_revision: state.actions.revision,
-  });
-
-  if (!result.ok) {
-    reportFailure(result.error, {
-      onReload: async () => {
-        state.draft = null;
-        state.draftBase = null;
-        await loadActions();
-        renderEditor();
-      },
-    });
-    return;
-  }
-
-  state.actions.revision = result.data.revision;
-  state.draft = null;
-  state.draftBase = null;
-  await loadActions();
-  renderEditor();
-  renderStatus();
-  toast("条目已删除，EX 动作未被改动。", "ok");
 }
 
 function hideSkillPreview() {
@@ -1199,6 +1121,7 @@ async function loadActions() {
   if (!result.ok) {
     state.loaded.actions = false;
     state.actions.ex = null;
+    $("btn-sync-actions").disabled = true;
     renderStatus();
     showBanner({
       text: result.error.message,
@@ -1208,14 +1131,19 @@ async function loadActions() {
     });
     return result;
   }
-  state.actions.records = result.data.actions || [];
-  state.actions.revision = result.data.revision;
-  state.actions.catalogVersion = result.data.catalog_version || "";
-  state.actions.ex = result.data.ex_availability || null;
-  state.loaded.actions = true;
+  applyActionList(result.data);
   renderActionList();
-  renderStatus();
   return result;
+}
+
+function applyActionList(data) {
+  state.actions.records = data.actions || [];
+  state.actions.revision = data.revision;
+  state.actions.catalogVersion = data.catalog_version || "";
+  state.actions.ex = data.ex_availability || null;
+  state.loaded.actions = true;
+  if (!state.busy.syncActions) $("btn-sync-actions").disabled = false;
+  renderStatus();
 }
 
 async function loadPrompts({ savedKind = null } = {}) {
@@ -1358,42 +1286,11 @@ function wireActions() {
     renderActionList();
   });
 
-  $$(".chip-toggle").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      state.filter.level = chip.dataset.level;
-      $$(".chip-toggle").forEach((other) => {
-        other.setAttribute("aria-pressed", String(other === chip));
-      });
-      renderActionList();
-    });
-  });
-
-  $("btn-new-action").addEventListener("click", () => startNewAction());
+  $("btn-sync-actions").addEventListener("click", () => syncActions());
   $("btn-save-action").addEventListener("click", () => saveAction());
-  $("btn-delete-action").addEventListener("click", () => deleteAction());
   $("btn-discard-action").addEventListener("click", async () => {
     if (!state.draft) return;
-    if (state.draft.action_ref) {
-      await selectRecord(state.draft.action_ref);
-      toast("已恢复为上次保存的内容。");
-      return;
-    }
-    if (!actionDirty() || (await askConfirm({
-      title: "丢弃新草稿？",
-      body: "这个草稿还没有保存，丢弃后需要重新填写。",
-      okText: "丢弃草稿",
-      danger: true,
-    }))) {
-      state.draft = null;
-      state.draftBase = null;
-      renderActionList();
-      renderEditor();
-    }
-  });
-
-  $("field-level").addEventListener("change", () => {
-    syncDraftFromForm();
-    syncLevelUi();
+    await selectRecord(state.draft.action_ref);
   });
 
   // Every edit must reach the draft, otherwise the unsaved-changes guard and
@@ -1402,12 +1299,11 @@ function wireActions() {
     syncDraftFromForm();
     if (event && event.target) {
       const id = event.target.id;
-      if (id === "field-action-id") setFieldError("field-action-id", "error-action-id", "");
       if (id === "field-name") setFieldError("field-name", "error-name", "");
     }
   };
 
-  ["field-name", "field-action-id", "field-description", "field-stages", "field-skill"].forEach(
+  ["field-name", "field-description", "field-stages", "field-skill"].forEach(
     (id) => {
       $(id).addEventListener("input", onActionInput);
     },
