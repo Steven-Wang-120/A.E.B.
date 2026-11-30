@@ -23,7 +23,7 @@ async def test_real_zmq_control_business_rejection_and_peer_response_fencing():
         assert router.online_peers()==(b'ex-control',)
         task=asyncio.create_task(router.request('jetmax.execution.submit',{'request_id':'r'},peer=b'ex-control',business_rejection_validator=lambda p:None))
         request=json.loads((await dealer.recv_multipart())[0])
-        rejection={'schema_version':1,'request_id':'r','ok':False,'data':None,'error':{'code':'unsupported_method','message':'not wired','fields':[]}}
+        rejection={'schema_version':2,'request_id':'r','ok':False,'data':None,'error':{'code':'unsupported_method','message':'not wired','fields':[]}}
         await dealer.send_json(_new_envelope(channel='control',kind='response',method=request['method'],reply_to=request['id'],payload=rejection))
         assert (await task).payload==rejection
     finally: dealer.close();await router.close()
@@ -78,7 +78,7 @@ async def test_seven_methods_real_control_roundtrip_and_no_legacy_fallback():
         assert (await c.skill_get('search','cat-1',caller_ref='chat-1'))['version']=='skill-1'
         assert (await c.submit([{'text':'寻找红色杯子'}],'cat-1','prompt-1',caller_ref='chat-1',request_id='request-1'))['execution_ref']=='execution-1'
         await c.get('execution-1',caller_ref='chat-1')
-        await c.assess({'execution_ref':'execution-1','step_ref':'step-1','bundle_id':'bundle-1',
+        await c.assess({'execution_ref':'execution-1','step_ref':'step-1','terminal_event_id':'ev-1',
             'verdict':'unknown','reason':'需要新观测','evidence_refs':[]},caller_ref='chat-1')
         await c.help_reply('execution-1','help-1','目标是左侧杯子',caller_ref='chat-1')
         assert (await c.cancel('execution-1','cancel',caller_ref='chat-1'))['stop_proven'] is False

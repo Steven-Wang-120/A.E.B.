@@ -1,4 +1,4 @@
-"""C01 v1 client. Trusted binding, durable submission fence, no legacy fallback."""
+"""C01 v2 client. Trusted binding, durable submission fence, no legacy fallback."""
 from __future__ import annotations
 import asyncio
 import base64
@@ -18,8 +18,8 @@ FIELDS = {
     'jetmax.catalog.get': (set(),set()),
     'jetmax.skill.get': ({'skill_ref','catalog_version'},set()),
     'jetmax.execution.submit': ({'steps','catalog_version','prompt_version'},set()),
-    'jetmax.execution.get': ({'execution_ref'},{'refresh_observation','asset_request'}),
-    'jetmax.execution.assess': ({'execution_ref','step_ref','bundle_id','verdict','reason','evidence_refs'},set()),
+    'jetmax.execution.get': ({'execution_ref'},{'refresh_observation','asset_request','search_step_ref','feedback_step_ref'}),
+    'jetmax.execution.assess': ({'execution_ref','step_ref','terminal_event_id','verdict','reason','evidence_refs'},set()),
     'jetmax.execution.cancel': ({'execution_ref','reason'},set()),
     'jetmax.execution.help_reply': ({'execution_ref','help_ref','reply_text'},set()),
 }
@@ -43,7 +43,7 @@ def validate_request(method,body):
         raise JetMaxError('invalid_fields')
     if len(canonical(body))>128*1024: raise JetMaxError('payload_too_large')
     for k,v in body.items():
-        if k.endswith('_ref') or k in ('catalog_version','prompt_version','bundle_id'):
+        if k.endswith('_ref') or k in ('catalog_version','prompt_version','terminal_event_id'):
             if not wire_id(v): raise JetMaxError('invalid_reference',[k])
         if k in ('reason','reply_text') and (not isinstance(v,str) or not 0<len(v)<=2048):
             raise JetMaxError('invalid_text',[k])
@@ -57,17 +57,19 @@ def validate_request(method,body):
     if 'evidence_refs' in body:
         refs=body['evidence_refs']
         if not isinstance(refs,list) or len(refs)>32 or not all(wire_id(r) for r in refs): raise JetMaxError('invalid_evidence')
+    if len(body.keys() & {'refresh_observation','asset_request','search_step_ref','feedback_step_ref'}) > 1:
+        raise JetMaxError('conflicting_observation_request')
     if 'refresh_observation' in body and type(body['refresh_observation']) is not bool: raise JetMaxError('invalid_refresh')
     if 'asset_request' in body:
         if 'refresh_observation' in body: raise JetMaxError('conflicting_observation_request')
         a=body['asset_request']
-        if not isinstance(a,dict) or set(a)!={'bundle_id','asset_sha256','offset','max_bytes'}: raise JetMaxError('invalid_asset_request')
-        if not wire_id(a['bundle_id']) or not isinstance(a['asset_sha256'],str) or not re.fullmatch('[0-9a-f]{64}',a['asset_sha256']): raise JetMaxError('invalid_asset_reference')
+        if not isinstance(a,dict) or set(a)!={'step_ref','viewpoint_id','asset_sha256','offset','max_bytes'}: raise JetMaxError('invalid_asset_request')
+        if not wire_id(a['step_ref']) or not wire_id(a['viewpoint_id']) or not isinstance(a['asset_sha256'],str) or not re.fullmatch('[0-9a-f]{64}',a['asset_sha256']): raise JetMaxError('invalid_asset_reference')
         if type(a['offset']) is not int or a['offset']<0 or type(a['max_bytes']) is not int or not 1<=a['max_bytes']<=49152: raise JetMaxError('invalid_asset_range')
 
 def validate_response(value,request_id=None):
     if (not isinstance(value,dict) or set(value)!={'schema_version','request_id','ok','data','error'}
-            or type(value['schema_version']) is not int or value['schema_version']!=1
+            or type(value['schema_version']) is not int or value['schema_version']!=2
             or not wire_id(value['request_id']) or type(value['ok']) is not bool
             or (request_id is not None and value['request_id']!=request_id)):
         raise JetMaxError('invalid_response')
@@ -98,8 +100,11 @@ class RequestJournal:
             return False,json.loads(row[1]) if row[1] else None
         with self.db: self.db.execute('INSERT INTO requests VALUES(?,?,?,NULL)',(scope,rid,digest))
         return True,None
-    def finish(self,scope,rid,response):
-        with self.db: self.db.execute('UPDATE requests SET response=? WHERE scope=? AND id=?',(canonical(response).decode(),scope,rid))
+    def finish(self,scope,rid,response,*,remember=None):
+        with self.db:
+            self.db.execute('UPDATE requests SET response=? WHERE scope=? AND id=?',(canonical(response).decode(),scope,rid))
+            if remember is not None:
+                remember()
     def close(self): self.db.close()
 
 class JetMaxClient:
@@ -111,14 +116,15 @@ class JetMaxClient:
         self.journal,self.enabled=journal,enabled;self.clock=clock
         self.heartbeat_sec,self.stale_sec=heartbeat_sec,stale_sec
         self.session=None;self.catalog=None;self.checked_at=None;self.error='not_probed'
+        self.search_feedback=None
         self._heartbeat=None;self._probe_lock=asyncio.Lock();self._assets={};self.closed=False
 
     def invalidate(self,reason):
         self.checked_at=None;self.catalog=None;self.error=reason
 
     def accept_catalog(self,data):
-        if (data.get('capability')!='jetmax.control.v1' or type(data.get('schema_version')) is not int
-                or data['schema_version']!=1): raise JetMaxError('unsupported_capability')
+        if (data.get('capability')!='jetmax.control.v2' or type(data.get('schema_version')) is not int
+                or data['schema_version']!=2): raise JetMaxError('unsupported_capability')
         if data.get('binding')!={'robot_id':self.robot_id,'route_ref':self.route_ref,'ex_session':self.session}:
             raise JetMaxError('binding_mismatch')
         if (not wire_id(data.get('catalog_version')) or not wire_id(data.get('prompt_version'))
@@ -164,9 +170,13 @@ class JetMaxClient:
                 try: await self.refresh()
                 except (JetMaxError,ControlError,ZmqTransportError,OSError): pass
                 await asyncio.sleep(self.heartbeat_sec)
-        if self._heartbeat is None: self._heartbeat=asyncio.create_task(heartbeat(),name='aeb-jetmax-heartbeat')
+        if self._heartbeat is None:
+            if self.search_feedback is not None:
+                self.search_feedback.start()
+            self._heartbeat=asyncio.create_task(heartbeat(),name='aeb-jetmax-heartbeat')
 
     async def close(self):
+        if self.search_feedback is not None: await self.search_feedback.close()
         self.closed=True;self.enabled=False;self.invalidate('closed')
         if self._heartbeat:
             self._heartbeat.cancel();await asyncio.gather(self._heartbeat,return_exceptions=True);self._heartbeat=None
@@ -176,7 +186,7 @@ class JetMaxClient:
     async def _wire(self,method,body,*,caller_ref,request_id):
         validate_request(method,body)
         if not wire_id(caller_ref) or not wire_id(request_id) or not self.session: raise JetMaxError('invalid_identity')
-        payload={'schema_version':1,'request_id':request_id,'ex_session':self.session,'caller_ref':caller_ref,**body}
+        payload={'schema_version':2,'request_id':request_id,'ex_session':self.session,'caller_ref':caller_ref,**body}
         if len(canonical(payload))>128*1024: raise JetMaxError('payload_too_large')
         target=self.control.resolve_peer(self.peer_id.encode())
         try:
@@ -232,18 +242,29 @@ class JetMaxClient:
             if mutation: return {'state':'delivery_unknown','request_id':request_id,'execution_ref':body.get('execution_ref'),
                                  'query_only':True,'request_reconciliation_required':body.get('execution_ref') is None}
             raise JetMaxError('control_unavailable') from e
-        if mutation: self.journal.finish(scope,request_id,result)
+        if mutation:
+            remember = None
+            if self.search_feedback is not None and method == 'jetmax.execution.submit':
+                def remember():
+                    self.search_feedback.remember_submission(result, caller_ref, body['steps'])
+            self.journal.finish(scope, request_id, result, remember=remember)
+            if remember is not None:
+                self.search_feedback.follow_submission(result['execution_ref'], caller_ref)
+        elif self.search_feedback is not None and method == 'jetmax.execution.get' and not ({'asset_request','feedback_step_ref'} & body.keys()):
+            if result.get('execution_ref') != body['execution_ref']:
+                raise JetMaxError('execution_identity_mismatch')
+            result = await self.search_feedback.on_result(result, caller_ref)
         return result
 
-    async def read_asset(self,execution_ref,bundle_id,asset_sha256,*,caller_ref,max_total=8*1024*1024):
+    async def read_asset(self,execution_ref,step_ref,viewpoint_id,asset_sha256,*,caller_ref,max_total=8*1024*1024):
         task=asyncio.current_task();self._assets[task]=execution_ref
         content=bytearray();total=None;mime=None
         try:
             while total is None or len(content)<total:
                 result=await self.call('jetmax.execution.get',{'execution_ref':execution_ref,'asset_request':{
-                    'bundle_id':bundle_id,'asset_sha256':asset_sha256,'offset':len(content),'max_bytes':49152}},caller_ref=caller_ref)
+                    'step_ref':step_ref,'viewpoint_id':viewpoint_id,'asset_sha256':asset_sha256,'offset':len(content),'max_bytes':49152}},caller_ref=caller_ref)
                 a=result.get('asset_chunk',{})
-                if (a.get('bundle_id')!=bundle_id or a.get('asset_sha256')!=asset_sha256 or
+                if (a.get('step_ref')!=step_ref or a.get('viewpoint_id')!=viewpoint_id or a.get('asset_sha256')!=asset_sha256 or
                     type(a.get('offset')) is not int or a['offset']!=len(content) or type(a.get('total_bytes')) is not int or
                     not 0<a['total_bytes']<=max_total or a.get('mime_type') not in ('image/jpeg','image/png') or type(a.get('eof')) is not bool):
                     raise JetMaxError('asset_metadata_conflict')
