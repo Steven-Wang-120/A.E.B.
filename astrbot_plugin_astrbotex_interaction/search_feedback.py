@@ -100,8 +100,7 @@ class EvidenceTurn:
             self.runner.provider, self.runner.fallback_providers = self.provider, self.fallbacks
             for key, parts, message in self.entries:
                 self.feedback.finish_attached(key, reason)
-                if reason is None:
-                    await self.feedback.acknowledge(key)
+                await self.feedback.acknowledge(key)
                 # Later model turns and persisted chat history use the original summary and references.
                 message.content = parts[0]["text"]
 
@@ -202,7 +201,7 @@ class SearchFeedback:
 
     async def acknowledge(self, key):
         receipt = self.receipt(*key[1:])
-        if not receipt or receipt["state"] != "delivered" or receipt.get("images_released"):
+        if not receipt or receipt["state"] not in {"delivered","failed","summary_received"} or receipt.get("images_released"):
             return
         try:
             result = await self.client.call("jetmax.execution.get",
@@ -272,6 +271,13 @@ class SearchFeedback:
         if not wire_id(step) or not wire_id(execution) or item.get("execution_ref") != execution:
             raise JetMaxError("search_identity_mismatch")
         if item["search_outcome"] in ("found", "ambiguous", "incomplete"):
+            if self._origin(execution, caller):
+                key = (self.binding, execution, caller, step)
+                summary = dict(state="summary_received", result=item)
+                with self.db:
+                    self.db.execute("INSERT OR IGNORE INTO search_deliveries VALUES(?,?,?,?,?)",
+                                    (*key,canonical(summary).decode()))
+                await self.acknowledge(key)
             return result
         if item["search_outcome"] != "not_found":
             raise JetMaxError("invalid_search_outcome")
