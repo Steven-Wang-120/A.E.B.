@@ -53,6 +53,17 @@
     "default": 30.0,
     "hint": "意图分类与内容生成均使用 AstrBot 当前会话配置的 LLM；每个阶段的时间预算，范围 1..600。"
   },
+  "worldstate_enabled": {
+    "type": "bool",
+    "default": false,
+    "description": "独立启用 8771 感知只读通道",
+    "hint": "使用 control_peer_id、robot_id 和 control_route_ref。已有可信 control 连接时复用该连接。"
+  },
+  "control_route_ref": {
+    "type": "string",
+    "default": "upper-control",
+    "description": "EX 连接登记的上层来源标识"
+  },
   "jetmax_enabled": {
     "type": "bool",
     "default": false,
