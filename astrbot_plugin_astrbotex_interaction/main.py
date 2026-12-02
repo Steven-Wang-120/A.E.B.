@@ -390,6 +390,53 @@ class ManageAstrBotEXTaskTool(FunctionTool[AstrAgentContext]):
 
 
 @dataclass
+class ReadWorldstateTool(FunctionTool[AstrAgentContext]):
+    name: str = "read_astrbotex_worldstate"
+    description: str = ("List assigned perception views, read one view, or request one exact JPEG "
+                        "using the image reference returned by read.")
+    parameters: dict = field(default_factory=lambda: {
+        "type": "object", "additionalProperties": False, "required": ["op"], "properties": {
+            "op": {"type": "string", "enum": ["list", "read", "image"]},
+            "view_id": {"type": "string"}, "ref": {"type": "object"}}})
+    plugin: AstrBotEXInteractionPlugin | None = None
+    origin: str = ""
+    sender: str = ""
+    session_id: str = ""
+    original_event: Any = None
+    control: Any = None
+    route: str = ""
+
+    async def call(self, context: ContextWrapper[AstrAgentContext], **kwargs: Any) -> ToolExecResult:
+        from .worldstate_client import read
+        try:
+            event = context.context.event
+            if (event is not self.original_event or
+                    (event.unified_msg_origin, event.get_sender_id()) != (self.origin, self.sender) or
+                    self.plugin.worldstate_route(event) != (self.control, self.route)):
+                raise ValueError("worldstate_session_changed")
+            if kwargs.get("op") == "image":
+                host = self.plugin.context
+                provider_id = event.get_extra("selected_provider") or await host.get_current_chat_provider_id(self.origin)
+                provider = host.get_provider_by_id(provider_id)
+                if provider is None:
+                    raise ValueError("session_model_unavailable")
+                modalities = provider.provider_config.get("modalities")
+                if modalities and "image" not in modalities:
+                    raise ValueError("session_model_no_image")
+            conversation = hashlib.sha256(json_dumps([self.origin, self.sender, self.session_id]).encode()).hexdigest()
+            result, image = await read(self.control, self.route, conversation, **kwargs)
+            if self.plugin.worldstate_route(event) != (self.control, self.route):
+                raise ValueError("worldstate_route_changed")
+            text = json_dumps(result)
+            if image is None:
+                return text
+            return mcp.types.CallToolResult(content=[mcp.types.TextContent(type="text", text=text),
+                mcp.types.ImageContent(type="image", mimeType="image/jpeg", data=base64.b64encode(image).decode("ascii"))])
+        except Exception as exc:
+            return json_dumps({"ok": False, "error": str(exc)[:160]})
+
+
+@dataclass
 class ListVisionStreamsTool(FunctionTool[AstrAgentContext]):
     name: str = "list_astrbotex_vision_streams"
     description: str = ("List available camera streams and freshness before selecting vision data. "
@@ -1021,6 +1068,7 @@ class AstrBotEXInteractionPlugin(star.Star):
         self._jetmax_control = None
         self._jetmax_owns_control = False
         self._jetmax_journal = None
+        self._worldstate_control = None
         self.jetmax_error = "disabled"
         self._ros_lifecycle = None
         self.ros_lifecycle_error = None
@@ -1166,6 +1214,7 @@ class AstrBotEXInteractionPlugin(star.Star):
         await self._start_upper_control()
         self._activate_upper_input()
         await self._start_jetmax()
+        await self._start_worldstate()
         await self._start_ros_lifecycle()
         logger.info(
             "AstrBotEX ZeroMQ channels started: text=%s, audio=%s, vision=%s",
@@ -1177,6 +1226,37 @@ class AstrBotEXInteractionPlugin(star.Star):
     @filter.on_platform_loaded()
     async def on_platform_loaded(self) -> None:
         await self._attach_platform(log_missing=False)
+
+    async def _start_worldstate(self) -> None:
+        if ((self.plugin_config or {}).get("worldstate_enabled") is not True
+                or self._jetmax_control or getattr(self._upper, "control_started", False)):
+            return
+        from .control_channel import ControlChannel
+        cfg = self.upper_settings
+        try:
+            channel = ControlChannel(peer_id=cfg.control_peer_id, robot_id=cfg.robot_id,
+                                     port=8771, bind_host=cfg.control_bind_host)
+            await channel.start()
+            self._worldstate_control = channel
+        except Exception as exc:
+            logger.warning("Worldstate read channel unavailable (%s).", type(exc).__name__)
+
+    def worldstate_route(self, event):
+        if not event or getattr(self, "_closing", False):
+            return None
+        control = getattr(self, "_jetmax_control", None)
+        route = (self.plugin_config or {}).get("jetmax_route_ref") if control else None
+        if not control:
+            upper = getattr(self, "_upper", None)
+            control = upper.control if getattr(upper, "control_started", False) else getattr(self, "_worldstate_control", None)
+            if not control:
+                return None
+            route = self.upper_settings.control_route_ref
+        if isinstance(event, AstrBotEXMessageEvent) and (event._adapter is not self._adapter or event._peer != control.peer):
+            return None
+        if not event.unified_msg_origin or not event.get_sender_id() or not route:
+            return None
+        return control, route
 
     async def _start_jetmax(self) -> None:
         config = self.plugin_config or {}
@@ -2106,6 +2186,17 @@ class AstrBotEXInteractionPlugin(star.Star):
         event: AstrMessageEvent,
         req: ProviderRequest,
     ) -> None:
+        binding = self.worldstate_route(event)
+        existing_tools = getattr(req, "func_tool", None)
+        has_old_tool = existing_tools and any(t.name == "read_astrbotex_worldstate" for t in existing_tools.tools)
+        if binding or has_old_tool:
+            req.func_tool = ToolSet(list(req.func_tool.tools) if req.func_tool else [])
+            req.func_tool.remove_tool("read_astrbotex_worldstate")
+        if binding and not (getattr(req, "private_planning", False) or event.get_extra("private_planning", False)):
+            conversation_id = getattr(getattr(req, "conversation", None), "cid", None) or getattr(req, "session_id", "")
+            req.func_tool.add_tool(ReadWorldstateTool(plugin=self, origin=event.unified_msg_origin,
+                sender=event.get_sender_id(), session_id=conversation_id or "", original_event=event,
+                control=binding[0], route=binding[1]))
         if (self.plugin_config or {}).get("jetmax_enabled") is True:
             original = req.func_tool
             req.func_tool = ToolSet(list(original.tools) if original else [])
@@ -2808,6 +2899,9 @@ class AstrBotEXInteractionPlugin(star.Star):
     async def terminate(self) -> None:
         # 1. Stop new input first: a stale generation can never send afterwards.
         self._closing = True
+        if getattr(self, "_worldstate_control", None) is not None:
+            await self._worldstate_control.close()
+            self._worldstate_control = None
         await self._close_jetmax()
         if self._ros_lifecycle is not None:
             await self._ros_lifecycle.close()

@@ -8,6 +8,8 @@ providers, and maintains three independent ZeroMQ channels.
 An optional fourth channel carries upper-control execution steps. It is off by
 default and never moves the three legacy endpoints.
 
+For session access to EX perception views, see the [worldstate guide](docs/worldstate.md).
+
 ## Channel layout
 
 AstrBot binds three ROUTER sockets. AstrBotEX must connect one DEALER socket to
