@@ -43,6 +43,7 @@ from .task_coordinator import TaskCoordinator
 from .task_models import TaskAuthority, TaskError
 from .task_store import TaskStore
 from .jetmax_client import JetMaxClient, RequestJournal
+from .search_feedback import SearchFeedback, active_tool_turn, original_runner, tool_origin
 from .ros_lifecycle import Ros2StatusServer, DEFAULT_SOCKET_PATH
 from .zmq_transport import (
     ZmqReply,
@@ -1206,6 +1207,7 @@ class AstrBotEXInteractionPlugin(star.Star):
             self._jetmax_journal = RequestJournal(data_dir / "jetmax_requests.sqlite3")
             self.jetmax_client = JetMaxClient(control, peer_id=peer, robot_id=robot,
                 route_ref=route, journal=self._jetmax_journal, enabled=True)
+            self.jetmax_client.search_feedback = SearchFeedback(self.jetmax_client, self.context)
             await self.jetmax_client.start()
             self.jetmax_error = None
         except Exception as exc:
@@ -2100,6 +2102,57 @@ class AstrBotEXInteractionPlugin(star.Star):
         if not self.task_store.claim_host_reply(key):
             event.clear_result()
 
+    @filter.on_agent_begin()
+    async def remember_jetmax_run(self, event, run_context):
+        if getattr(self, "jetmax_client", None) is not None:
+            event.set_extra("jetmax_feedback_run", (run_context, []))
+
+    @filter.on_agent_done()
+    async def finish_jetmax_run(self, event, run_context, response):
+        run = event.get_extra("jetmax_feedback_run")
+        client = getattr(self, "jetmax_client", None)
+        if run and run[0] is run_context and client and client.search_feedback:
+            client.search_feedback.agent_done(run[1], response)
+            event.set_extra("jetmax_feedback_run", None)
+
+    @filter.on_using_llm_tool()
+    async def bind_jetmax_tool_origin(self, event, tool, tool_args):
+        # Per-task context also reaches child tasks spawned by the native tool executor.
+        tool_origin.set(None)
+        active_tool_turn.set(None)
+        if getattr(self, "jetmax_client", None) is None:
+            return
+        req = event.get_extra("jetmax_submitting_request")
+        if req is None or not getattr(req, "conversation", None):
+            return
+        umo = event.unified_msg_origin
+        if req.conversation.user_id != umo:
+            return
+        run = event.get_extra("jetmax_feedback_run")
+        runner = original_runner(umo, run[0]) if run else None
+        if runner:
+            provider = runner.provider
+            provider_id = provider.provider_config["id"]
+        else:
+            provider_id = event.get_extra("selected_provider") or await self.context.get_current_chat_provider_id(umo)
+            provider = self.context.get_provider_by_id(provider_id)
+        if provider is not None:
+            tool_origin.set(dict(umo=umo, cid=req.conversation.cid, provider_id=provider_id,
+                                 model=req.model or provider.get_model(), prompt=req.prompt or "",
+                                 system_prompt=req.system_prompt or ""))
+            if run:
+                active_tool_turn.set({"context":run[0], "pending":run[1], "submitted":[]})
+
+    @filter.on_llm_tool_respond()
+    async def clear_jetmax_tool_origin(self, event, tool, tool_args, tool_result):
+        try:
+            turn = active_tool_turn.get()
+            if turn and self.jetmax_client and self.jetmax_client.search_feedback:
+                await self.jetmax_client.search_feedback.after_tool(turn)
+        finally:
+            active_tool_turn.set(None)
+            tool_origin.set(None)
+
     @filter.on_llm_request()
     async def inject_ex_context(
         self,
@@ -2107,6 +2160,8 @@ class AstrBotEXInteractionPlugin(star.Star):
         req: ProviderRequest,
     ) -> None:
         if (self.plugin_config or {}).get("jetmax_enabled") is True:
+            if event is not None and not getattr(req, "private_planning", False):
+                event.set_extra("jetmax_submitting_request", req)
             original = req.func_tool
             req.func_tool = ToolSet(list(original.tools) if original else [])
             req.func_tool.remove_tool("submit_astrbotex_proposal")
