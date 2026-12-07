@@ -31,7 +31,9 @@ TOOL_SCHEMAS = {
             "goal_text_en": {"type": "string", "minLength": 1, "maxLength": 4096},
             "allowed_actions": {"type": "array", "minItems": 1, "uniqueItems": True,
                                 "items": {"type": "string", "maxLength": 256}},
-            "parameters": {"type": "object"}, "completion": {"type": "object"},
+            "parameters": {"type": "object", "description":"Map each allowed action ID to its exact parameters, including an empty object for a parameterless action."},
+            "completion": {"type": "object", "additionalProperties": False,
+                "properties": {"required_success_actions":{"type":"array","items":{"type":"string"}}}},
             "lease_ms": {"type": "integer", "minimum": 1, "maximum": 600000},
         },
     },
@@ -105,7 +107,7 @@ def host_toolset():
     from astrbot.core.agent.tool import FunctionTool, ToolSet
     return ToolSet([FunctionTool(name=name, description={
         "save_plan": "Save future step intents without scene-bound parameters; completed steps cannot replay.",
-        "submit_current_goal": "Atomically submit only the current step, using the fresh advertised catalog.",
+        "submit_current_goal": "Submit one bound action for the current step. Set required_success_actions to that action ID for a confirmed completion; lease_ms is a safety lease in milliseconds.",
         "emit_user_message": "The only public exit. Optional; use for a question or factual progress. No recipients.",
         "finish_planning_turn": "Finish privately without a final message or public_text.",
     }[name], parameters=schema) for name, schema in TOOL_SCHEMAS.items()])
@@ -125,7 +127,9 @@ async def run_planning_turn(host, provider_id: str, tools: PlanningTools, prompt
         ), timeout_sec)
         tools.coordinator.store.check_turn(tools.turn)
         if (response is None or getattr(response, "is_chunk", False)
-                or getattr(response, "role", None) != "assistant"):
+                or not (getattr(response, "role", None) == "assistant"
+                          or (getattr(response, "role", None) == "tool"
+                              and getattr(response, "tools_call_name", None)))):
             raise TaskError("invalid_provider_response")
         names, args, ids = response.tools_call_name, response.tools_call_args, response.tools_call_ids
         if not names:

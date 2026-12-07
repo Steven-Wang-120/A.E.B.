@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import hashlib
 import json
 import time
@@ -39,6 +40,8 @@ class TaskCoordinator:
         self._submit_locks: dict[str, asyncio.Lock] = {}
         self._lease_deadlines: dict[str, float] = {}
         self._lease_identities: dict[str, tuple] = {}
+        self._attempts = {}  # task -> (goal ID, monotonic deadline, timer)
+        self._reports = set()
         self._heartbeat: asyncio.Task | None = None
         self._reconciler: asyncio.Task | None = None
         self._closed = False
@@ -46,11 +49,21 @@ class TaskCoordinator:
     def start(self) -> None:
         # Startup intentionally does NOT schedule persisted tasks or renew old leases.
         if self._heartbeat is None:
+            for task in self.store.active_tasks():
+                if task["current_goal"]:
+                    self._arm_attempt(task)
             self._heartbeat = asyncio.create_task(self._heartbeat_loop())
             self._reconciler = asyncio.create_task(self._reconcile_loop())
 
     async def close(self) -> None:
         self._closed = True
+        for _, _, timer in self._attempts.values():
+            timer.cancel()
+        self._attempts.clear()
+        for job in self._reports:
+            job.cancel()
+        if self._reports:
+            await asyncio.gather(*self._reports, return_exceptions=True)
         for task in self.store.active_tasks():
             self.store.mutate(task["task_id"], lambda t: t.update(
                 generation=t["generation"] + 1, turn_id=None, needs_planning=False, status="resume_review"))
@@ -118,8 +131,132 @@ class TaskCoordinator:
         self._lease_deadlines.pop(task_id, None)
         self._lease_identities.pop(task_id, None)
 
+    def _arm_attempt(self, task):
+        goal = task["current_goal"]
+        tid, gid = task["task_id"], goal["payload"]["goal_id"]
+        old = self._attempts.get(tid)
+        if old and old[0] == gid:
+            return
+        if old:
+            old[2].cancel()
+        # Before this field existed, exact admission time was not persisted.
+        # Give a legacy review one bounded grace period from recovery.
+        if "deadline_at" not in goal:
+            cutoff = time.time() + 60.0
+            self.store.mutate(tid, lambda t: t["current_goal"].setdefault("deadline_at", cutoff))
+            goal["deadline_at"] = cutoff
+        remaining = min(60.0, max(0.0, goal["deadline_at"] - time.time()))
+        timer = asyncio.get_running_loop().call_later(remaining, self._expire_attempt, tid, gid)
+        self._attempts[tid] = (gid, self.clock() + remaining, timer)
+
+    def _expire_attempt(self, tid, gid):
+        entry = self._attempts.get(tid)
+        if not entry or entry[0] != gid:
+            return
+        self._attempts.pop(tid)[2].cancel()
+        def retire(t):
+            g = t["current_goal"]
+            if not t["active"] or not g or g["payload"]["goal_id"] != gid:
+                return False
+            t["last_failure"] = {"code": "goal_attempt_timeout", "step_id": g["payload"]["step_id"],
+                "goal_id": gid, "goal_revision": g["revision"], "ex_session": t["ex_session"],
+                "last_feedback": g.get("last_feedback"), "feedback_status": g.get("feedback_status", g["phase"]),
+                "stop_confirmed": False, "completion_confirmed": False}
+            t["steps"][t["active_step"]]["status"] = "awaiting_review"
+            t.update(active=False, needs_planning=False, turn_id=None, current_goal=None,
+                     reviewed_goal=g, generation=t["generation"]+1, status="expired",
+                     error_code="goal_attempt_timeout")
+            return True
+        if not self.store.mutate(tid, retire):
+            return
+        self._forget_lease(tid)
+        self._invalidate_public(tid)
+        task = self.store.get(tid)
+        worker = self._workers.pop(task["robot_id"], None)
+        if worker and not worker.done():
+            worker.cancel()
+        job = asyncio.create_task(self._cancel_expired(task))
+        self._reports.add(job)
+        job.add_done_callback(self._reports.discard)
+        self._schedule_report(task)
+
+    async def _cancel_expired(self, task):
+        goal = task["reviewed_goal"]
+        gid, revision = goal["payload"]["goal_id"], goal["revision"]
+        status = "unconfirmed"
+        try:
+            if revision is None:
+                state = DecisionState.parse(await asyncio.wait_for(self._call(task, "decision.state.get",
+                    {"schema_version":1,"ex_session":task["ex_session"]}), 2)).to_dict()
+                if (state["ex_session"] == task["ex_session"] and
+                    (state["pending_goal_id"] == gid or (state["active_goal_id"] == gid and
+                                                         not state["pending_goal_id"]))):
+                    revision = state["revision"]
+            if revision is not None:
+                result = await asyncio.wait_for(self._call(task,"decision.goal.cancel",{
+                    "schema_version":1,"ex_session":task["ex_session"],"goal_id":gid,"goal_revision":revision,
+                    "request_id":uuid.uuid4().hex,"reason_code":"goal_attempt_timeout"}), 3)
+                if result.get("ok") is True:
+                    status = "requested"
+        except Exception:
+            pass  # An unavailable EX cannot supply stop evidence.
+        self.store.mutate(task["task_id"], lambda t: t["last_failure"].update(cancel_status=status)
+                          if t.get("last_failure",{}).get("goal_id")==gid else None)
+
+        # Expiry releases task ownership immediately. A fresh, bounded stop
+        # reconciliation may authorize a NEW planning turn, never replay the old Goal.
+        for attempt in range(6):
+            current = self.store.get(task["task_id"])
+            if current["generation"] != task["generation"] or current["status"] != "expired":
+                return
+            try:
+                state = DecisionState.parse(await asyncio.wait_for(self._call(task, "decision.state.get",
+                    {"schema_version": 1, "ex_session": task["ex_session"]}), 2.0)).to_dict()
+                execution = state["execution"]
+                safe = (state["ex_session"] == task["ex_session"]
+                    and state["active_goal_id"] is None and state["pending_goal_id"] is None
+                    and execution.get("blocked") is False and execution.get("gate_open") is False
+                    and execution.get("stop_proven") is True and execution.get("internal_phase") == "idle"
+                    and execution.get("unresolved") == [])
+                if safe and self.store.resume_expired(task["task_id"], gid, task["generation"],
+                        state, self._apply_state, limit=self.max_failures):
+                    await self.drain_turn_sync()
+                    self.wake(task["task_id"])
+                    return
+            except Exception:
+                pass  # Stop uncertainty never authorizes an automatic retry.
+            if attempt < 5:
+                await asyncio.sleep(0.25)
+
+    def _schedule_report(self, task):
+        if self.host is not None and not self._closed:
+            job = asyncio.create_task(self._report_expiry(task))
+            self._reports.add(job)
+            job.add_done_callback(self._reports.discard)
+
+    async def _report_expiry(self, task):
+        # The old turn is revoked. This advisory call has no tools or dispatch authority.
+        tid = task["task_id"]
+        prompt = json.dumps({k: task[k] for k in ("text", "steps", "active_step", "last_failure")},
+                            ensure_ascii=False)
+        try:
+            reply = await asyncio.wait_for(self.host.llm_generate(
+                chat_provider_id=task.get("provider_id") or self.provider_id,
+                system_prompt="Explain the failed step and propose how to replan the unfinished part. "
+                              "If a motion outcome is unknown, first verify the device state. Do not issue actions.",
+                prompt=prompt, stream=False), self.llm_timeout)
+            draft = str(reply.completion_text or "")[:8192]
+            self.store.mutate(tid, lambda t: t.update(recovery_draft=draft)
+                              if t["generation"] == task["generation"] else None)
+        except Exception as exc:
+            self.store.mutate(tid, lambda t: t.update(recovery_report_error=type(exc).__name__))
+
     def _prune_lease(self, task_id: str) -> None:
-        if self._lease_identities.get(task_id) != self.store.lease_identity(self.store.get(task_id)):
+        task = self.store.get(task_id)
+        entry = self._attempts.get(task_id)
+        if entry and (not task["current_goal"] or entry[0] != task["current_goal"]["payload"]["goal_id"]):
+            self._attempts.pop(task_id)[2].cancel()
+        if self._lease_identities.get(task_id) != self.store.lease_identity(task):
             self._forget_lease(task_id)
 
     def _expire_lease(self, task_id: str, identity: tuple, deadline: float) -> None:
@@ -149,7 +286,7 @@ class TaskCoordinator:
         return identity
 
     async def _call(self, task: dict, method: str, payload: dict) -> dict:
-        return await self.request(task["robot_id"], task["route_ref"], method, payload)
+        return await asyncio.wait_for(self.request(task["robot_id"], task["route_ref"], method, payload), 60.0)
 
     def create_task(self, authority: TaskAuthority, text: str, request_id: str) -> dict:
         task = self.store.create(authority, text, request_id)
@@ -176,13 +313,15 @@ class TaskCoordinator:
         if not worker.cancelled():
             worker.exception()
         if not self._closed:
-            self.wake(task_id)
+            for pending in self.store.active_tasks():
+                if pending["robot_id"] == robot_id:
+                    self.wake(pending["task_id"])
 
     async def _planning_worker(self, task_id: str) -> None:
         from .planning_tools import PlanningTools, run_planning_turn
         turn = self.store.begin_turn(task_id)
         task = self.store.get(task_id)
-        try:
+        async def plan():
             if task["ex_session"]:
                 await self.sync_turn(task_id, "bind", turn=turn)
             failures = task["planning_failures"]
@@ -194,6 +333,8 @@ class TaskCoordinator:
             if task["ex_session"] and context["ex_session"] != task["ex_session"]:
                 raise TaskError("stale_ex_session")
             def bind(current):
+                if current["ex_session"] is None:
+                    current["created_in_ex_session"] = context["ex_session"]
                 current["ex_session"] = context["ex_session"]
                 if not current["current_goal"]:
                     current["goal_revision"] = context["revision"]
@@ -204,8 +345,10 @@ class TaskCoordinator:
             prompt = json.dumps({"task": self.store.get(task_id), "decision_context": context}, ensure_ascii=False)
             if len(prompt.encode("utf-8")) > 262144:
                 raise TaskError("planning_context_too_large")
-            await run_planning_turn(self.host, task.get("provider_id") or self.provider_id, tools, prompt,
-                                    max_rounds=self.max_rounds, timeout_sec=self.llm_timeout)
+            await asyncio.wait_for(run_planning_turn(self.host, task.get("provider_id") or self.provider_id, tools, prompt,
+                                    max_rounds=self.max_rounds, timeout_sec=self.llm_timeout), 60.0)
+        try:
+            await asyncio.wait_for(plan(), 60.0)
         except asyncio.CancelledError:
             def canceled(current):
                 current.update(generation=current["generation"] + 1, turn_id=None,
@@ -219,23 +362,33 @@ class TaskCoordinator:
                 pass
             raise
         except Exception as exc:
-            code = getattr(exc, "code", "provider_timeout" if isinstance(exc, TimeoutError) else "planning_failed")
+            code = getattr(exc, "code", "provider_timeout" if isinstance(exc, (TimeoutError, asyncio.TimeoutError)) else "planning_failed")
             def failed(current):
                 current["turn_id"] = None
                 current["generation"] += 1
                 current["error_code"] = code
                 current["planning_failures"] += 1
+                if not current["current_goal"]:
+                    i = current["active_step"]
+                    current["last_failure"] = {"code":code, "stage":"planning", "goal_id":None,
+                        "step_id":current["steps"][i]["step_id"] if i < len(current["steps"]) else None,
+                        "motion_admitted":False}
                 # Once a submit has happened/been attempted, never blindly replan/replay.
                 if current["current_goal"]:
                     current["status"] = "resume_review"
                     current["needs_planning"] = False
                 elif current["planning_failures"] >= self.max_failures:
-                    current["status"] = "waiting_input"
+                    current["status"] = "planning_failed"
+                    current["active"] = False
                     current["needs_planning"] = False
                 else:
                     current["needs_planning"] = True
             try:
                 self.store.mutate(task_id, failed, turn=turn)
+                result = self.store.get(task_id)
+                if (not result["active"] and result.get("last_failure")
+                        and code != "turn_sync_failed"):
+                    self._schedule_report(result)
                 self._invalidate_public(task_id)
                 await self.drain_turn_sync()
                 self._prune_lease(task_id)
@@ -280,6 +433,8 @@ class TaskCoordinator:
             # keeps the first deadline, and a revoked/missing lease cannot be recreated.
             new_request = self.store.request(request_id) is None
             prior = self.store.prepare_goal(turn, payload)
+            if new_request:
+                self._arm_attempt(self.store.get(turn.task_id))
             if new_request:
                 self._forget_lease(turn.task_id)
                 identity = self.store.lease_identity(self.store.get(turn.task_id))
@@ -348,6 +503,7 @@ class TaskCoordinator:
                     raise TaskError("completion_not_verified")
                 task["status"] = "completed"
                 task["active"] = False
+                task["error_code"] = None
             elif outcome == "waiting_input":
                 task["status"] = "waiting_input"
             else:
@@ -404,6 +560,8 @@ class TaskCoordinator:
 
     def _require_review(self, task_id: str) -> None:
         def review(task):
+            if not task["active"]:
+                return
             if task["status"] != "resume_review":
                 task["generation"] += 1
             task.update(status="resume_review", needs_planning=False, turn_id=None)
@@ -453,7 +611,10 @@ class TaskCoordinator:
                 if state["execution"].get("previous_session_manual_review") is True:
                     current = self.store.get(task_id)
                     reviewed = {k: current[k] for k in ("task_id", "robot_id", "ex_session")}
-                    if current.get("reviewed_session") != reviewed:
+                    # Historical goals from another task do not make a new
+                    # task in this trusted EX session a recovered task.
+                    if (current.get("created_in_ex_session") != session
+                            and current.get("reviewed_session") != reviewed):
                         self._require_review(task_id)
                 if state["event_seq"] < self.store.cursor(task["robot_id"], session):
                     raise TaskError("stale_state")
@@ -520,10 +681,18 @@ class TaskCoordinator:
                         or not isinstance(command_stop.get("source"), str) or not command_stop["source"]
                         or not isinstance(command_stop.get("reference"), str) or not command_stop["reference"]):
                     return False
+        if fact["reason_code"] == "bound_dispatch_rejected":
+            rejection = details.get("decision_rejection")
+            if (commands or not isinstance(rejection, dict)
+                    or rejection.get("kind") != "bound_dispatch"
+                    or rejection.get("motion_admitted") is not False
+                    or not isinstance(rejection.get("failure_code"), str)
+                    or not rejection["failure_code"]):
+                return False
         # Decision rejection can happen before dispatch: no physical FAILED row exists.
         # All other failed Goals still need the original, stopped Action failure facts.
         if fact["status"] == "failed" and (fact["reason_code"] not in {
-                "low_confidence", "backend_requested_replan"}
+                "low_confidence", "backend_requested_replan", "bound_dispatch_rejected"}
                 or any(command["status"] == "failed" for command in commands)):
             failure = details.get("failure_evidence")
             if (not isinstance(failure, dict) or failure.get("verified") is not True
@@ -586,7 +755,7 @@ class TaskCoordinator:
             return
         index = task["active_step"]
         status = fact["status"]
-        if status in {"unknown", "timed_out"} or (status in {"failed", "rejected", "canceled"}
+        if (status == "timed_out" and fact["reason_code"] not in {"goal_lease_expired", "goal_attempt_timeout"}) or status == "unknown" or (status in {"failed", "rejected", "canceled", "timed_out"}
                 and not cls._terminal_verified(fact, state)):
             if task["status"] != "resume_review":
                 task["generation"] += 1
@@ -607,7 +776,16 @@ class TaskCoordinator:
             task["steps"][index]["status"] = "completed"
             task["active_step"] += 1
             task["completion_evidence_seq"] = fact["event_seq"]
-        elif status in {"failed", "rejected", "canceled"}:
+        elif status in {"failed", "rejected", "canceled", "timed_out"}:
+            task["last_failure"] = {"code": fact["reason_code"] or status,
+                "goal_id": fact["goal_id"], "step_id": goal["payload"]["step_id"],
+                "goal_revision": fact["goal_revision"], "feedback_status": status,
+                "stop_confirmed": True, "completion_confirmed": False}
+            if fact["reason_code"] == "bound_dispatch_rejected":
+                rejection = fact["details"]["decision_rejection"]
+                task["last_failure"].update(code=rejection["failure_code"], stage="pre_dispatch",
+                    motion_admitted=False, terminal_reason_code=fact["reason_code"],
+                    details=copy.deepcopy(rejection.get("failure_details", {})))
             task["steps"][index]["status"] = "canceled" if status == "canceled" else "failed"
         else:
             if task["status"] != "resume_review":
@@ -628,7 +806,11 @@ class TaskCoordinator:
             return
         task.pop("replacement_requested", None)
         # A restarted task remains user-reviewed even after fetching the ledger.
-        if task["status"] not in {"resume_review", "lease_lost", "waiting_input"}:
+        if (task["status"] == "lease_lost" and status in {"failed", "rejected", "timed_out"}
+                and cls._terminal_verified(fact, state)):
+            task["status"] = "planning"
+            task["needs_planning"] = True
+        elif task["status"] not in {"resume_review", "lease_lost", "waiting_input"}:
             task["status"] = "planning"
             task["needs_planning"] = True
 
@@ -763,6 +945,9 @@ class TaskCoordinator:
         self.wake(task_id)
 
     async def heartbeat_once(self) -> None:
+        for tid, (gid, deadline, _) in list(self._attempts.items()):
+            if self.clock() >= deadline:
+                self._expire_attempt(tid, gid)
         for task_id in list(self._lease_identities):
             self._prune_lease(task_id)
         for snapshot in self.store.active_tasks():

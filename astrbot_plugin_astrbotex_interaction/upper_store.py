@@ -313,6 +313,8 @@ class UpperStore:
         self.db = store.db
         self._clock = clock
         store.init_extension_tables(UPPER_SCHEMA)
+        store.init_extension_tables("CREATE TABLE IF NOT EXISTS upper_execution_reports "
+            "(plan_id TEXT PRIMARY KEY REFERENCES upper_plans(plan_id), result TEXT NOT NULL);")
         if recover:
             self.recover()
 
@@ -487,6 +489,11 @@ class UpperStore:
                 "LIMIT ? OFFSET ?", (limit, offset)).fetchall()
             return [self._plan_projection(row["plan_id"]) for row in rows]
 
+    def save_execution_report(self, plan_id, report):
+        with self.store.transaction():
+            self.db.execute("INSERT INTO upper_execution_reports VALUES(?,?) ON CONFLICT(plan_id) "
+                "DO UPDATE SET result=excluded.result", (plan_id, json.dumps(report, ensure_ascii=False)))
+
     def _plan_projection(self, plan_id: str) -> dict:
         """Read-only view for B07.
 
@@ -505,7 +512,9 @@ class UpperStore:
         batch = self._batch_for_plan(plan_id)
         reply = self._reply_for_plan(plan_id)
         inbound = self._input_row(plan["input_key"])
+        report = self.db.execute("SELECT result FROM upper_execution_reports WHERE plan_id=?", (plan_id,)).fetchone()
         return {
+            **({"execution_report": json.loads(report[0])} if report else {}),
             "plan_id": plan["plan_id"],
             "request_id": plan["request_id"],
             "input_key": plan["input_key"],

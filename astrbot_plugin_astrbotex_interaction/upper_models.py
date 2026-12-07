@@ -337,6 +337,16 @@ class UpperModels:
             )
         return str(resolved), self._model_id_of(provider)
 
+    async def explain_failure(self, origin, report, segments):
+        provider, _ = self._resolve_provider(origin)
+        response = await self._call(provider_id=provider, token=self.fence,
+            deadline=self._clock()+30, tools=None,
+            system_prompt="Identify the failed or unconfirmed step. Propose a revised plan only for "
+                "the unfinished suffix. Verify physical state before repeating any uncertain motion. "
+                "For a communication action, successful publication completes the send.",
+            contexts=[_message("user", json.dumps({"execution_report":report,"steps":segments},ensure_ascii=False))])
+        return str(getattr(response, "completion_text", "") or "")[:8192]
+
     # -- the one call primitive ------------------------------------------
 
     async def _call(

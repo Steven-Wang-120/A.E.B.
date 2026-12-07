@@ -302,6 +302,18 @@ class ControlChannel:
             raise ControlError("peer_unavailable")
         return peer
 
+    async def execution_snapshot(self, batch):
+        target = self.resolve_peer(bytes.fromhex(batch["peer_hex"]))
+        reply = await self.channel.request("upper.primitives.get", {"batch_id":batch["batch_id"],"plan_id":batch["plan_id"]}, peer=target, timeout_sec=2.0)
+        value = reply.payload
+        if not isinstance(value, dict) or value.get("ex_session") != batch["ex_session"]:
+            return None
+        record = value.get("primitives")
+        if (not isinstance(record, dict) or record.get("batch_id") != batch["batch_id"]
+                or record.get("plan_id") != batch["plan_id"]):
+            return None
+        return record
+
     def invalidate(self, peer: bytes | None = None) -> None:
         if peer is None:
             self._cache.clear()

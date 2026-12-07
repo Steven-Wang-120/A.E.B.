@@ -22,6 +22,7 @@ Hard invariants, in the order they are enforced:
 """
 from __future__ import annotations
 
+import asyncio
 import time
 from typing import Any, Callable
 
@@ -123,6 +124,7 @@ class UpperPipeline:
         self._result = result_factory or default_result
         self._on_event = on_event
         self._clock = clock
+        self._observers = set()
 
     # ------------------------------------------------------------------
     def _emit(self, event: str, **detail: Any) -> None:
@@ -342,6 +344,10 @@ class UpperPipeline:
             plan, peer=peer, route_ref=values["route_ref"],
             ex_session=values["ex_session"])
 
+        if plan["send_count"] and callable(getattr(self.control, "execution_snapshot", None)):
+            job = asyncio.create_task(self._watch_plan(plan, values["origin"], control_status, control_error))
+            self._observers.add(job)
+            job.add_done_callback(self._observer_done)
         public_sent = False
         public_error = None
         if plan["public_text"]:
@@ -415,6 +421,72 @@ class UpperPipeline:
         self._record_delivery(batch["batch_id"], status, error_code=error_code)
         return status, (None if status in {"received", "injected"} else
                         error_code or "delivery_unknown")
+
+    def _observer_done(self, job):
+        self._observers.discard(job)
+        if not job.cancelled() and job.exception():
+            self._emit("execution_report_error", error=type(job.exception()).__name__)
+
+    async def close(self):
+        for job in self._observers:
+            job.cancel()
+        if self._observers:
+            await asyncio.gather(*self._observers, return_exceptions=True)
+
+    async def _watch_plan(self, plan, origin, admission, error):
+        pid = plan["plan_id"]
+        batch = self.store.get_plan(pid)["batch"]
+        steps = plan["segments"][:plan["send_count"]]
+        report = {"plan_id":pid, "admission":admission, "phase":"unknown", "reason":error or "missing_execution_report",
+                  "step_id":None, "goal_id":None, "stop_confirmed":False, "completed_steps":[]}
+        if batch:
+            report["batch_id"] = batch["batch_id"]
+        if batch and admission in {"received","injected","delivery_unknown"}:
+            loop = asyncio.get_running_loop()
+            deadline = loop.time() + 60
+            watermark = (-1,-1)
+            while self._is_alive() and loop.time() < deadline:
+                try:
+                    record = await asyncio.wait_for(self.control.execution_snapshot(batch),
+                        max(0.001, min(2.0, deadline-loop.time())))
+                except Exception:
+                    record = None
+                if record:
+                    ids = [s["segment_id"] for s in steps]
+                    rows = [r for r in record.get("steps",[]) if isinstance(r,dict) and r.get("segment_id") in ids]
+                    if rows:
+                        last = rows[-1]
+                        idx = ids.index(last["segment_id"])
+                        action = last.get("action_index",0)
+                        token = (idx, action if type(action) is int else 0)
+                        if token > watermark:
+                            if watermark != (-1,-1):
+                                deadline = loop.time()+60
+                            watermark = token
+                        report.update(step_id=last["segment_id"], goal_id=last.get("goal_id"),
+                                      action_index=token[1], last_feedback=last.get("state"))
+                        # Earlier segments advanced through the pipeline's completion hook.
+                        report["completed_steps"] = ids[:idx]
+                    phase = record.get("phase")
+                    if phase in {"completed","published"}:
+                        report.update(phase=phase, reason="message_published" if phase=="published" else "actions_completed",
+                                      completed_steps=ids)
+                        self.store.save_execution_report(pid,report)
+                        return
+                    if phase in {"failed","rejected","unknown","timed_out","canceled","needs_input","bound"}:
+                        report.update(phase=phase, reason=record.get("reason") or phase)
+                        break
+                await asyncio.sleep(min(0.5,max(0,deadline-loop.time())))
+            else:
+                report.update(phase="timed_out",reason="execution_confirmation_timeout")
+        self.store.save_execution_report(pid,report)
+        if self._is_alive():
+            try:
+                report["recovery_draft"] = await asyncio.wait_for(
+                    self.models.explain_failure(origin,report,steps),30)
+            except Exception as exc:
+                report["report_error"] = type(exc).__name__
+            self.store.save_execution_report(pid,report)
 
     def _record_delivery(self, batch_id: str, status: str,
                          *, error_code: str | None = None) -> None:

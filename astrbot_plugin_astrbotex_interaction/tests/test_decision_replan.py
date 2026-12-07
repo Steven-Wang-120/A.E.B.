@@ -60,6 +60,36 @@ class DecisionReplanTests(CoordinatorFixture):
         self.store.save_plan(self.turn(), steps(2, "repair"), 1)
         self.assertEqual(self.current()["steps"], [completed] + [dict(s, status="planned") for s in steps(2, "repair")])
 
+    async def test_bound_refusal_preserves_exact_step_failure_and_replans_after_stop(self):
+        await self.prepared()
+        fact = self.rejection('bound_dispatch_rejected')
+        fact['details']['decision_rejection'] = dict(kind='bound_dispatch',motion_admitted=False,
+            failure_code='joint_start_feedback_unavailable',failure_details={'age_ms':300})
+        self.ex.fact = copy.deepcopy(fact)
+        self.ex.events[-1].update(details=copy.deepcopy(fact['details']))
+        await self.coordinator.feedback('r1','route-s1',fact)
+        current = self.current()
+        self.assertEqual(current['status'],'planning')
+        self.assertTrue(current['needs_planning'])
+        self.assertEqual(current['last_failure']['code'],'joint_start_feedback_unavailable')
+        self.assertEqual(current['last_failure']['step_id'],'step-0')
+        self.assertFalse(current['last_failure']['motion_admitted'])
+        self.assertTrue(current['last_failure']['stop_confirmed'])
+
+    async def test_bound_refusal_cannot_hide_commands_or_missing_no_send_evidence(self):
+        await self.prepared()
+        fact = self.rejection('bound_dispatch_rejected')
+        fact['details']['decision_rejection'] = dict(kind='bound_dispatch',motion_admitted=False,failure_code='stale')
+        state = self.ex.state()
+        self.assertTrue(self.coordinator._terminal_verified(fact,state))
+        for key,value in [('motion_admitted',True),('kind','foreign'),('failure_code','')]:
+            bad=copy.deepcopy(fact)
+            bad['details']['decision_rejection'][key]=value
+            self.assertFalse(self.coordinator._terminal_verified(bad,state))
+        bad=copy.deepcopy(fact)
+        bad['details']['terminal_evidence']['commands']=[{'command_id':'hidden'}]
+        self.assertFalse(self.coordinator._terminal_verified(bad,state))
+
     async def test_missing_mismatched_or_unresolved_stop_evidence_fails_closed(self):
         await self.prepared()
         fact = self.rejection()
