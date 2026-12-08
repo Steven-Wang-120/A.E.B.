@@ -1,0 +1,1246 @@
+test_P01_three_steps_and_accepted_not_completed (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P01_three_steps_and_accepted_not_completed) ... ok
+test_P01_fixed_fake_LLM_coordinator_completes_three_steps (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P01_fixed_fake_LLM_coordinator_completes_three_steps) ... ok
+test_actual_public_Context_llm_generate_with_fake_provider (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_actual_public_Context_llm_generate_with_fake_provider) ... /usr/local/lib/python3.12/site-packages/jieba/__init__.py:44: SyntaxWarning: invalid escape sequence '\.'
+  re_han_default = re.compile("([\u4E00-\u9FD5a-zA-Z0-9+#&\._%\-]+)", re.U)
+/usr/local/lib/python3.12/site-packages/jieba/__init__.py:46: SyntaxWarning: invalid escape sequence '\s'
+  re_skip_default = re.compile("(\r\n|\s)", re.U)
+/usr/local/lib/python3.12/site-packages/jieba/finalseg/__init__.py:78: SyntaxWarning: invalid escape sequence '\.'
+  re_skip = re.compile("([a-zA-Z0-9]+(?:\.\d+)?%?)")
+ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 4.345s
+
+OK
+test_P01_three_steps_and_accepted_not_completed (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P01_three_steps_and_accepted_not_completed) ... ok
+test_P01_fixed_fake_LLM_coordinator_completes_three_steps (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P01_fixed_fake_LLM_coordinator_completes_three_steps) ... ok
+test_actual_public_Context_llm_generate_with_fake_provider (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_actual_public_Context_llm_generate_with_fake_provider) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.236s
+
+OK
+test_P01_three_steps_and_accepted_not_completed (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P01_three_steps_and_accepted_not_completed) ... ok
+test_P01_fixed_fake_LLM_coordinator_completes_three_steps (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P01_fixed_fake_LLM_coordinator_completes_three_steps) ... ok
+test_actual_public_Context_llm_generate_with_fake_provider (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_actual_public_Context_llm_generate_with_fake_provider) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.248s
+
+OK
+test_P01_three_steps_and_accepted_not_completed (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P01_three_steps_and_accepted_not_completed) ... ok
+test_P01_fixed_fake_LLM_coordinator_completes_three_steps (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P01_fixed_fake_LLM_coordinator_completes_three_steps) ... ok
+test_actual_public_Context_llm_generate_with_fake_provider (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_actual_public_Context_llm_generate_with_fake_provider) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.239s
+
+OK
+test_P01_three_steps_and_accepted_not_completed (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P01_three_steps_and_accepted_not_completed) ... ok
+test_P01_fixed_fake_LLM_coordinator_completes_three_steps (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P01_fixed_fake_LLM_coordinator_completes_three_steps) ... ok
+test_actual_public_Context_llm_generate_with_fake_provider (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_actual_public_Context_llm_generate_with_fake_provider) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.234s
+
+OK
+test_P01_three_steps_and_accepted_not_completed (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P01_three_steps_and_accepted_not_completed) ... ok
+test_P01_fixed_fake_LLM_coordinator_completes_three_steps (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P01_fixed_fake_LLM_coordinator_completes_three_steps) ... ok
+test_actual_public_Context_llm_generate_with_fake_provider (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_actual_public_Context_llm_generate_with_fake_provider) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.246s
+
+OK
+test_P01_three_steps_and_accepted_not_completed (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P01_three_steps_and_accepted_not_completed) ... ok
+test_P01_fixed_fake_LLM_coordinator_completes_three_steps (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P01_fixed_fake_LLM_coordinator_completes_three_steps) ... ok
+test_actual_public_Context_llm_generate_with_fake_provider (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_actual_public_Context_llm_generate_with_fake_provider) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.226s
+
+OK
+test_P01_three_steps_and_accepted_not_completed (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P01_three_steps_and_accepted_not_completed) ... ok
+test_P01_fixed_fake_LLM_coordinator_completes_three_steps (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P01_fixed_fake_LLM_coordinator_completes_three_steps) ... ok
+test_actual_public_Context_llm_generate_with_fake_provider (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_actual_public_Context_llm_generate_with_fake_provider) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.241s
+
+OK
+test_P01_three_steps_and_accepted_not_completed (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P01_three_steps_and_accepted_not_completed) ... ok
+test_P01_fixed_fake_LLM_coordinator_completes_three_steps (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P01_fixed_fake_LLM_coordinator_completes_three_steps) ... ok
+test_actual_public_Context_llm_generate_with_fake_provider (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_actual_public_Context_llm_generate_with_fake_provider) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.238s
+
+OK
+test_P01_three_steps_and_accepted_not_completed (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P01_three_steps_and_accepted_not_completed) ... ok
+test_P01_fixed_fake_LLM_coordinator_completes_three_steps (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P01_fixed_fake_LLM_coordinator_completes_three_steps) ... ok
+test_actual_public_Context_llm_generate_with_fake_provider (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_actual_public_Context_llm_generate_with_fake_provider) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.233s
+
+OK
+test_P01_three_steps_and_accepted_not_completed (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P01_three_steps_and_accepted_not_completed) ... ok
+test_P01_fixed_fake_LLM_coordinator_completes_three_steps (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P01_fixed_fake_LLM_coordinator_completes_three_steps) ... ok
+test_actual_public_Context_llm_generate_with_fake_provider (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_actual_public_Context_llm_generate_with_fake_provider) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.228s
+
+OK
+test_P01_three_steps_and_accepted_not_completed (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P01_three_steps_and_accepted_not_completed) ... ok
+test_P01_fixed_fake_LLM_coordinator_completes_three_steps (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P01_fixed_fake_LLM_coordinator_completes_three_steps) ... ok
+test_actual_public_Context_llm_generate_with_fake_provider (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_actual_public_Context_llm_generate_with_fake_provider) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.237s
+
+OK
+test_P01_three_steps_and_accepted_not_completed (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P01_three_steps_and_accepted_not_completed) ... ok
+test_P01_fixed_fake_LLM_coordinator_completes_three_steps (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P01_fixed_fake_LLM_coordinator_completes_three_steps) ... ok
+test_actual_public_Context_llm_generate_with_fake_provider (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_actual_public_Context_llm_generate_with_fake_provider) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.235s
+
+OK
+test_P01_three_steps_and_accepted_not_completed (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P01_three_steps_and_accepted_not_completed) ... ok
+test_P01_fixed_fake_LLM_coordinator_completes_three_steps (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P01_fixed_fake_LLM_coordinator_completes_three_steps) ... ok
+test_actual_public_Context_llm_generate_with_fake_provider (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_actual_public_Context_llm_generate_with_fake_provider) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.237s
+
+OK
+test_P01_three_steps_and_accepted_not_completed (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P01_three_steps_and_accepted_not_completed) ... ok
+test_P01_fixed_fake_LLM_coordinator_completes_three_steps (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P01_fixed_fake_LLM_coordinator_completes_three_steps) ... ok
+test_actual_public_Context_llm_generate_with_fake_provider (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_actual_public_Context_llm_generate_with_fake_provider) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.251s
+
+OK
+test_P01_three_steps_and_accepted_not_completed (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P01_three_steps_and_accepted_not_completed) ... ok
+test_P01_fixed_fake_LLM_coordinator_completes_three_steps (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P01_fixed_fake_LLM_coordinator_completes_three_steps) ... ok
+test_actual_public_Context_llm_generate_with_fake_provider (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_actual_public_Context_llm_generate_with_fake_provider) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.242s
+
+OK
+test_P01_three_steps_and_accepted_not_completed (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P01_three_steps_and_accepted_not_completed) ... ok
+test_P01_fixed_fake_LLM_coordinator_completes_three_steps (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P01_fixed_fake_LLM_coordinator_completes_three_steps) ... ok
+test_actual_public_Context_llm_generate_with_fake_provider (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_actual_public_Context_llm_generate_with_fake_provider) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.246s
+
+OK
+test_P01_three_steps_and_accepted_not_completed (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P01_three_steps_and_accepted_not_completed) ... ok
+test_P01_fixed_fake_LLM_coordinator_completes_three_steps (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P01_fixed_fake_LLM_coordinator_completes_three_steps) ... ok
+test_actual_public_Context_llm_generate_with_fake_provider (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_actual_public_Context_llm_generate_with_fake_provider) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.241s
+
+OK
+test_P01_three_steps_and_accepted_not_completed (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P01_three_steps_and_accepted_not_completed) ... ok
+test_P01_fixed_fake_LLM_coordinator_completes_three_steps (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P01_fixed_fake_LLM_coordinator_completes_three_steps) ... ok
+test_actual_public_Context_llm_generate_with_fake_provider (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_actual_public_Context_llm_generate_with_fake_provider) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.245s
+
+OK
+test_P01_three_steps_and_accepted_not_completed (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P01_three_steps_and_accepted_not_completed) ... ok
+test_P01_fixed_fake_LLM_coordinator_completes_three_steps (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P01_fixed_fake_LLM_coordinator_completes_three_steps) ... ok
+test_actual_public_Context_llm_generate_with_fake_provider (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_actual_public_Context_llm_generate_with_fake_provider) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.242s
+
+OK
+test_P02_failure_replans_suffix_without_first_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P02_failure_replans_suffix_without_first_replay) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.014s
+
+OK
+test_P02_failure_replans_suffix_without_first_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P02_failure_replans_suffix_without_first_replay) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.013s
+
+OK
+test_P02_failure_replans_suffix_without_first_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P02_failure_replans_suffix_without_first_replay) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.013s
+
+OK
+test_P02_failure_replans_suffix_without_first_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P02_failure_replans_suffix_without_first_replay) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.013s
+
+OK
+test_P02_failure_replans_suffix_without_first_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P02_failure_replans_suffix_without_first_replay) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.014s
+
+OK
+test_P02_failure_replans_suffix_without_first_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P02_failure_replans_suffix_without_first_replay) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.014s
+
+OK
+test_P02_failure_replans_suffix_without_first_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P02_failure_replans_suffix_without_first_replay) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.014s
+
+OK
+test_P02_failure_replans_suffix_without_first_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P02_failure_replans_suffix_without_first_replay) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.014s
+
+OK
+test_P02_failure_replans_suffix_without_first_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P02_failure_replans_suffix_without_first_replay) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.015s
+
+OK
+test_P02_failure_replans_suffix_without_first_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P02_failure_replans_suffix_without_first_replay) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.013s
+
+OK
+test_P02_failure_replans_suffix_without_first_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P02_failure_replans_suffix_without_first_replay) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.013s
+
+OK
+test_P02_failure_replans_suffix_without_first_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P02_failure_replans_suffix_without_first_replay) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.014s
+
+OK
+test_P02_failure_replans_suffix_without_first_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P02_failure_replans_suffix_without_first_replay) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.014s
+
+OK
+test_P02_failure_replans_suffix_without_first_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P02_failure_replans_suffix_without_first_replay) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.014s
+
+OK
+test_P02_failure_replans_suffix_without_first_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P02_failure_replans_suffix_without_first_replay) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.014s
+
+OK
+test_P02_failure_replans_suffix_without_first_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P02_failure_replans_suffix_without_first_replay) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.014s
+
+OK
+test_P02_failure_replans_suffix_without_first_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P02_failure_replans_suffix_without_first_replay) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.015s
+
+OK
+test_P02_failure_replans_suffix_without_first_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P02_failure_replans_suffix_without_first_replay) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.016s
+
+OK
+test_P02_failure_replans_suffix_without_first_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P02_failure_replans_suffix_without_first_replay) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.014s
+
+OK
+test_P02_failure_replans_suffix_without_first_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P02_failure_replans_suffix_without_first_replay) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.014s
+
+OK
+test_P03_out_of_order_gap_sync_and_duplicate (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_out_of_order_gap_sync_and_duplicate) ... ok
+test_P03_trimmed_history_state_full_restore (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_trimmed_history_state_full_restore) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.027s
+
+OK
+test_P03_out_of_order_gap_sync_and_duplicate (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_out_of_order_gap_sync_and_duplicate) ... ok
+test_P03_trimmed_history_state_full_restore (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_trimmed_history_state_full_restore) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.025s
+
+OK
+test_P03_out_of_order_gap_sync_and_duplicate (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_out_of_order_gap_sync_and_duplicate) ... ok
+test_P03_trimmed_history_state_full_restore (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_trimmed_history_state_full_restore) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.025s
+
+OK
+test_P03_out_of_order_gap_sync_and_duplicate (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_out_of_order_gap_sync_and_duplicate) ... ok
+test_P03_trimmed_history_state_full_restore (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_trimmed_history_state_full_restore) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.026s
+
+OK
+test_P03_out_of_order_gap_sync_and_duplicate (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_out_of_order_gap_sync_and_duplicate) ... ok
+test_P03_trimmed_history_state_full_restore (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_trimmed_history_state_full_restore) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.025s
+
+OK
+test_P03_out_of_order_gap_sync_and_duplicate (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_out_of_order_gap_sync_and_duplicate) ... ok
+test_P03_trimmed_history_state_full_restore (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_trimmed_history_state_full_restore) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.027s
+
+OK
+test_P03_out_of_order_gap_sync_and_duplicate (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_out_of_order_gap_sync_and_duplicate) ... ok
+test_P03_trimmed_history_state_full_restore (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_trimmed_history_state_full_restore) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.026s
+
+OK
+test_P03_out_of_order_gap_sync_and_duplicate (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_out_of_order_gap_sync_and_duplicate) ... ok
+test_P03_trimmed_history_state_full_restore (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_trimmed_history_state_full_restore) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.026s
+
+OK
+test_P03_out_of_order_gap_sync_and_duplicate (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_out_of_order_gap_sync_and_duplicate) ... ok
+test_P03_trimmed_history_state_full_restore (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_trimmed_history_state_full_restore) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.027s
+
+OK
+test_P03_out_of_order_gap_sync_and_duplicate (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_out_of_order_gap_sync_and_duplicate) ... ok
+test_P03_trimmed_history_state_full_restore (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_trimmed_history_state_full_restore) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.025s
+
+OK
+test_P03_out_of_order_gap_sync_and_duplicate (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_out_of_order_gap_sync_and_duplicate) ... ok
+test_P03_trimmed_history_state_full_restore (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_trimmed_history_state_full_restore) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.026s
+
+OK
+test_P03_out_of_order_gap_sync_and_duplicate (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_out_of_order_gap_sync_and_duplicate) ... ok
+test_P03_trimmed_history_state_full_restore (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_trimmed_history_state_full_restore) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.027s
+
+OK
+test_P03_out_of_order_gap_sync_and_duplicate (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_out_of_order_gap_sync_and_duplicate) ... ok
+test_P03_trimmed_history_state_full_restore (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_trimmed_history_state_full_restore) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.025s
+
+OK
+test_P03_out_of_order_gap_sync_and_duplicate (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_out_of_order_gap_sync_and_duplicate) ... ok
+test_P03_trimmed_history_state_full_restore (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_trimmed_history_state_full_restore) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.022s
+
+OK
+test_P03_out_of_order_gap_sync_and_duplicate (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_out_of_order_gap_sync_and_duplicate) ... ok
+test_P03_trimmed_history_state_full_restore (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_trimmed_history_state_full_restore) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.021s
+
+OK
+test_P03_out_of_order_gap_sync_and_duplicate (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_out_of_order_gap_sync_and_duplicate) ... ok
+test_P03_trimmed_history_state_full_restore (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_trimmed_history_state_full_restore) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.022s
+
+OK
+test_P03_out_of_order_gap_sync_and_duplicate (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_out_of_order_gap_sync_and_duplicate) ... ok
+test_P03_trimmed_history_state_full_restore (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_trimmed_history_state_full_restore) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.020s
+
+OK
+test_P03_out_of_order_gap_sync_and_duplicate (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_out_of_order_gap_sync_and_duplicate) ... ok
+test_P03_trimmed_history_state_full_restore (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_trimmed_history_state_full_restore) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.020s
+
+OK
+test_P03_out_of_order_gap_sync_and_duplicate (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_out_of_order_gap_sync_and_duplicate) ... ok
+test_P03_trimmed_history_state_full_restore (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_trimmed_history_state_full_restore) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.021s
+
+OK
+test_P03_out_of_order_gap_sync_and_duplicate (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_out_of_order_gap_sync_and_duplicate) ... ok
+test_P03_trimmed_history_state_full_restore (astrbot_plugin_astrbotex_interaction.tests.test_feedback_sync.FeedbackTests.test_P03_trimmed_history_state_full_restore) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.025s
+
+OK
+test_P04_submit_timeout_same_request_and_one_goal (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P04_submit_timeout_same_request_and_one_goal) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.009s
+
+OK
+test_P04_submit_timeout_same_request_and_one_goal (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P04_submit_timeout_same_request_and_one_goal) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.009s
+
+OK
+test_P04_submit_timeout_same_request_and_one_goal (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P04_submit_timeout_same_request_and_one_goal) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.009s
+
+OK
+test_P04_submit_timeout_same_request_and_one_goal (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P04_submit_timeout_same_request_and_one_goal) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.011s
+
+OK
+test_P04_submit_timeout_same_request_and_one_goal (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P04_submit_timeout_same_request_and_one_goal) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.011s
+
+OK
+test_P04_submit_timeout_same_request_and_one_goal (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P04_submit_timeout_same_request_and_one_goal) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.010s
+
+OK
+test_P04_submit_timeout_same_request_and_one_goal (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P04_submit_timeout_same_request_and_one_goal) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.010s
+
+OK
+test_P04_submit_timeout_same_request_and_one_goal (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P04_submit_timeout_same_request_and_one_goal) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.010s
+
+OK
+test_P04_submit_timeout_same_request_and_one_goal (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P04_submit_timeout_same_request_and_one_goal) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.009s
+
+OK
+test_P04_submit_timeout_same_request_and_one_goal (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P04_submit_timeout_same_request_and_one_goal) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.010s
+
+OK
+test_P04_submit_timeout_same_request_and_one_goal (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P04_submit_timeout_same_request_and_one_goal) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.009s
+
+OK
+test_P04_submit_timeout_same_request_and_one_goal (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P04_submit_timeout_same_request_and_one_goal) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.010s
+
+OK
+test_P04_submit_timeout_same_request_and_one_goal (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P04_submit_timeout_same_request_and_one_goal) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.011s
+
+OK
+test_P04_submit_timeout_same_request_and_one_goal (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P04_submit_timeout_same_request_and_one_goal) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.011s
+
+OK
+test_P04_submit_timeout_same_request_and_one_goal (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P04_submit_timeout_same_request_and_one_goal) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.011s
+
+OK
+test_P04_submit_timeout_same_request_and_one_goal (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P04_submit_timeout_same_request_and_one_goal) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.011s
+
+OK
+test_P04_submit_timeout_same_request_and_one_goal (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P04_submit_timeout_same_request_and_one_goal) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.011s
+
+OK
+test_P04_submit_timeout_same_request_and_one_goal (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P04_submit_timeout_same_request_and_one_goal) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.011s
+
+OK
+test_P04_submit_timeout_same_request_and_one_goal (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P04_submit_timeout_same_request_and_one_goal) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.012s
+
+OK
+test_P04_submit_timeout_same_request_and_one_goal (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P04_submit_timeout_same_request_and_one_goal) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.012s
+
+OK
+test_P05_owner_and_creation_idempotency (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P05_owner_and_creation_idempotency) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK
+test_P05_owner_and_creation_idempotency (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P05_owner_and_creation_idempotency) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK
+test_P05_owner_and_creation_idempotency (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P05_owner_and_creation_idempotency) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK
+test_P05_owner_and_creation_idempotency (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P05_owner_and_creation_idempotency) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK
+test_P05_owner_and_creation_idempotency (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P05_owner_and_creation_idempotency) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK
+test_P05_owner_and_creation_idempotency (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P05_owner_and_creation_idempotency) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK
+test_P05_owner_and_creation_idempotency (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P05_owner_and_creation_idempotency) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK
+test_P05_owner_and_creation_idempotency (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P05_owner_and_creation_idempotency) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK
+test_P05_owner_and_creation_idempotency (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P05_owner_and_creation_idempotency) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK
+test_P05_owner_and_creation_idempotency (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P05_owner_and_creation_idempotency) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK
+test_P05_owner_and_creation_idempotency (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P05_owner_and_creation_idempotency) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK
+test_P05_owner_and_creation_idempotency (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P05_owner_and_creation_idempotency) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK
+test_P05_owner_and_creation_idempotency (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P05_owner_and_creation_idempotency) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK
+test_P05_owner_and_creation_idempotency (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P05_owner_and_creation_idempotency) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK
+test_P05_owner_and_creation_idempotency (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P05_owner_and_creation_idempotency) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK
+test_P05_owner_and_creation_idempotency (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P05_owner_and_creation_idempotency) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK
+test_P05_owner_and_creation_idempotency (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P05_owner_and_creation_idempotency) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK
+test_P05_owner_and_creation_idempotency (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P05_owner_and_creation_idempotency) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK
+test_P05_owner_and_creation_idempotency (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P05_owner_and_creation_idempotency) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK
+test_P05_owner_and_creation_idempotency (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P05_owner_and_creation_idempotency) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK
+test_P06_unknown_invalid_and_oversize_never_submit (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P06_unknown_invalid_and_oversize_never_submit) ... ok
+test_P06_batch_validation_before_side_effect (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P06_batch_validation_before_side_effect) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.055s
+
+OK
+test_P06_unknown_invalid_and_oversize_never_submit (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P06_unknown_invalid_and_oversize_never_submit) ... ok
+test_P06_batch_validation_before_side_effect (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P06_batch_validation_before_side_effect) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.056s
+
+OK
+test_P06_unknown_invalid_and_oversize_never_submit (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P06_unknown_invalid_and_oversize_never_submit) ... ok
+test_P06_batch_validation_before_side_effect (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P06_batch_validation_before_side_effect) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.053s
+
+OK
+test_P06_unknown_invalid_and_oversize_never_submit (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P06_unknown_invalid_and_oversize_never_submit) ... ok
+test_P06_batch_validation_before_side_effect (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P06_batch_validation_before_side_effect) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.053s
+
+OK
+test_P06_unknown_invalid_and_oversize_never_submit (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P06_unknown_invalid_and_oversize_never_submit) ... ok
+test_P06_batch_validation_before_side_effect (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P06_batch_validation_before_side_effect) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.051s
+
+OK
+test_P06_unknown_invalid_and_oversize_never_submit (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P06_unknown_invalid_and_oversize_never_submit) ... ok
+test_P06_batch_validation_before_side_effect (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P06_batch_validation_before_side_effect) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.048s
+
+OK
+test_P06_unknown_invalid_and_oversize_never_submit (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P06_unknown_invalid_and_oversize_never_submit) ... ok
+test_P06_batch_validation_before_side_effect (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P06_batch_validation_before_side_effect) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.048s
+
+OK
+test_P06_unknown_invalid_and_oversize_never_submit (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P06_unknown_invalid_and_oversize_never_submit) ... ok
+test_P06_batch_validation_before_side_effect (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P06_batch_validation_before_side_effect) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.049s
+
+OK
+test_P06_unknown_invalid_and_oversize_never_submit (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P06_unknown_invalid_and_oversize_never_submit) ... ok
+test_P06_batch_validation_before_side_effect (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P06_batch_validation_before_side_effect) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.051s
+
+OK
+test_P06_unknown_invalid_and_oversize_never_submit (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P06_unknown_invalid_and_oversize_never_submit) ... ok
+test_P06_batch_validation_before_side_effect (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P06_batch_validation_before_side_effect) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.047s
+
+OK
+test_P06_unknown_invalid_and_oversize_never_submit (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P06_unknown_invalid_and_oversize_never_submit) ... ok
+test_P06_batch_validation_before_side_effect (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P06_batch_validation_before_side_effect) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.050s
+
+OK
+test_P06_unknown_invalid_and_oversize_never_submit (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P06_unknown_invalid_and_oversize_never_submit) ... ok
+test_P06_batch_validation_before_side_effect (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P06_batch_validation_before_side_effect) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.054s
+
+OK
+test_P06_unknown_invalid_and_oversize_never_submit (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P06_unknown_invalid_and_oversize_never_submit) ... ok
+test_P06_batch_validation_before_side_effect (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P06_batch_validation_before_side_effect) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.052s
+
+OK
+test_P06_unknown_invalid_and_oversize_never_submit (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P06_unknown_invalid_and_oversize_never_submit) ... ok
+test_P06_batch_validation_before_side_effect (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P06_batch_validation_before_side_effect) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.052s
+
+OK
+test_P06_unknown_invalid_and_oversize_never_submit (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P06_unknown_invalid_and_oversize_never_submit) ... ok
+test_P06_batch_validation_before_side_effect (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P06_batch_validation_before_side_effect) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.050s
+
+OK
+test_P06_unknown_invalid_and_oversize_never_submit (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P06_unknown_invalid_and_oversize_never_submit) ... ok
+test_P06_batch_validation_before_side_effect (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P06_batch_validation_before_side_effect) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.046s
+
+OK
+test_P06_unknown_invalid_and_oversize_never_submit (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P06_unknown_invalid_and_oversize_never_submit) ... ok
+test_P06_batch_validation_before_side_effect (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P06_batch_validation_before_side_effect) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.049s
+
+OK
+test_P06_unknown_invalid_and_oversize_never_submit (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P06_unknown_invalid_and_oversize_never_submit) ... ok
+test_P06_batch_validation_before_side_effect (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P06_batch_validation_before_side_effect) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.050s
+
+OK
+test_P06_unknown_invalid_and_oversize_never_submit (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P06_unknown_invalid_and_oversize_never_submit) ... ok
+test_P06_batch_validation_before_side_effect (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P06_batch_validation_before_side_effect) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.050s
+
+OK
+test_P06_unknown_invalid_and_oversize_never_submit (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P06_unknown_invalid_and_oversize_never_submit) ... ok
+test_P06_batch_validation_before_side_effect (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P06_batch_validation_before_side_effect) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.049s
+
+OK
+test_P07_replacement_requires_confirmed_stop (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P07_replacement_requires_confirmed_stop) ... ok
+test_CAS_intents_and_P07_generation (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_CAS_intents_and_P07_generation) ... ok
+test_P07_late_LLM_result_has_no_send_or_submit (astrbot_plugin_astrbotex_interaction.tests.test_output_isolation.IsolationTests.test_P07_late_LLM_result_has_no_send_or_submit) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.070s
+
+OK
+test_P07_replacement_requires_confirmed_stop (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P07_replacement_requires_confirmed_stop) ... ok
+test_CAS_intents_and_P07_generation (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_CAS_intents_and_P07_generation) ... ok
+test_P07_late_LLM_result_has_no_send_or_submit (astrbot_plugin_astrbotex_interaction.tests.test_output_isolation.IsolationTests.test_P07_late_LLM_result_has_no_send_or_submit) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.066s
+
+OK
+test_P07_replacement_requires_confirmed_stop (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P07_replacement_requires_confirmed_stop) ... ok
+test_CAS_intents_and_P07_generation (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_CAS_intents_and_P07_generation) ... ok
+test_P07_late_LLM_result_has_no_send_or_submit (astrbot_plugin_astrbotex_interaction.tests.test_output_isolation.IsolationTests.test_P07_late_LLM_result_has_no_send_or_submit) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.067s
+
+OK
+test_P07_replacement_requires_confirmed_stop (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P07_replacement_requires_confirmed_stop) ... ok
+test_CAS_intents_and_P07_generation (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_CAS_intents_and_P07_generation) ... ok
+test_P07_late_LLM_result_has_no_send_or_submit (astrbot_plugin_astrbotex_interaction.tests.test_output_isolation.IsolationTests.test_P07_late_LLM_result_has_no_send_or_submit) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.067s
+
+OK
+test_P07_replacement_requires_confirmed_stop (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P07_replacement_requires_confirmed_stop) ... ok
+test_CAS_intents_and_P07_generation (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_CAS_intents_and_P07_generation) ... ok
+test_P07_late_LLM_result_has_no_send_or_submit (astrbot_plugin_astrbotex_interaction.tests.test_output_isolation.IsolationTests.test_P07_late_LLM_result_has_no_send_or_submit) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.063s
+
+OK
+test_P07_replacement_requires_confirmed_stop (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P07_replacement_requires_confirmed_stop) ... ok
+test_CAS_intents_and_P07_generation (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_CAS_intents_and_P07_generation) ... ok
+test_P07_late_LLM_result_has_no_send_or_submit (astrbot_plugin_astrbotex_interaction.tests.test_output_isolation.IsolationTests.test_P07_late_LLM_result_has_no_send_or_submit) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.058s
+
+OK
+test_P07_replacement_requires_confirmed_stop (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P07_replacement_requires_confirmed_stop) ... ok
+test_CAS_intents_and_P07_generation (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_CAS_intents_and_P07_generation) ... ok
+test_P07_late_LLM_result_has_no_send_or_submit (astrbot_plugin_astrbotex_interaction.tests.test_output_isolation.IsolationTests.test_P07_late_LLM_result_has_no_send_or_submit) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.060s
+
+OK
+test_P07_replacement_requires_confirmed_stop (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P07_replacement_requires_confirmed_stop) ... ok
+test_CAS_intents_and_P07_generation (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_CAS_intents_and_P07_generation) ... ok
+test_P07_late_LLM_result_has_no_send_or_submit (astrbot_plugin_astrbotex_interaction.tests.test_output_isolation.IsolationTests.test_P07_late_LLM_result_has_no_send_or_submit) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.065s
+
+OK
+test_P07_replacement_requires_confirmed_stop (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P07_replacement_requires_confirmed_stop) ... ok
+test_CAS_intents_and_P07_generation (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_CAS_intents_and_P07_generation) ... ok
+test_P07_late_LLM_result_has_no_send_or_submit (astrbot_plugin_astrbotex_interaction.tests.test_output_isolation.IsolationTests.test_P07_late_LLM_result_has_no_send_or_submit) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.063s
+
+OK
+test_P07_replacement_requires_confirmed_stop (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P07_replacement_requires_confirmed_stop) ... ok
+test_CAS_intents_and_P07_generation (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_CAS_intents_and_P07_generation) ... ok
+test_P07_late_LLM_result_has_no_send_or_submit (astrbot_plugin_astrbotex_interaction.tests.test_output_isolation.IsolationTests.test_P07_late_LLM_result_has_no_send_or_submit) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.063s
+
+OK
+test_P07_replacement_requires_confirmed_stop (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P07_replacement_requires_confirmed_stop) ... ok
+test_CAS_intents_and_P07_generation (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_CAS_intents_and_P07_generation) ... ok
+test_P07_late_LLM_result_has_no_send_or_submit (astrbot_plugin_astrbotex_interaction.tests.test_output_isolation.IsolationTests.test_P07_late_LLM_result_has_no_send_or_submit) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.064s
+
+OK
+test_P07_replacement_requires_confirmed_stop (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P07_replacement_requires_confirmed_stop) ... ok
+test_CAS_intents_and_P07_generation (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_CAS_intents_and_P07_generation) ... ok
+test_P07_late_LLM_result_has_no_send_or_submit (astrbot_plugin_astrbotex_interaction.tests.test_output_isolation.IsolationTests.test_P07_late_LLM_result_has_no_send_or_submit) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.064s
+
+OK
+test_P07_replacement_requires_confirmed_stop (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P07_replacement_requires_confirmed_stop) ... ok
+test_CAS_intents_and_P07_generation (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_CAS_intents_and_P07_generation) ... ok
+test_P07_late_LLM_result_has_no_send_or_submit (astrbot_plugin_astrbotex_interaction.tests.test_output_isolation.IsolationTests.test_P07_late_LLM_result_has_no_send_or_submit) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.063s
+
+OK
+test_P07_replacement_requires_confirmed_stop (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P07_replacement_requires_confirmed_stop) ... ok
+test_CAS_intents_and_P07_generation (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_CAS_intents_and_P07_generation) ... ok
+test_P07_late_LLM_result_has_no_send_or_submit (astrbot_plugin_astrbotex_interaction.tests.test_output_isolation.IsolationTests.test_P07_late_LLM_result_has_no_send_or_submit) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.065s
+
+OK
+test_P07_replacement_requires_confirmed_stop (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P07_replacement_requires_confirmed_stop) ... ok
+test_CAS_intents_and_P07_generation (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_CAS_intents_and_P07_generation) ... ok
+test_P07_late_LLM_result_has_no_send_or_submit (astrbot_plugin_astrbotex_interaction.tests.test_output_isolation.IsolationTests.test_P07_late_LLM_result_has_no_send_or_submit) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.065s
+
+OK
+test_P07_replacement_requires_confirmed_stop (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P07_replacement_requires_confirmed_stop) ... ok
+test_CAS_intents_and_P07_generation (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_CAS_intents_and_P07_generation) ... ok
+test_P07_late_LLM_result_has_no_send_or_submit (astrbot_plugin_astrbotex_interaction.tests.test_output_isolation.IsolationTests.test_P07_late_LLM_result_has_no_send_or_submit) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.068s
+
+OK
+test_P07_replacement_requires_confirmed_stop (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P07_replacement_requires_confirmed_stop) ... ok
+test_CAS_intents_and_P07_generation (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_CAS_intents_and_P07_generation) ... ok
+test_P07_late_LLM_result_has_no_send_or_submit (astrbot_plugin_astrbotex_interaction.tests.test_output_isolation.IsolationTests.test_P07_late_LLM_result_has_no_send_or_submit) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.066s
+
+OK
+test_P07_replacement_requires_confirmed_stop (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P07_replacement_requires_confirmed_stop) ... ok
+test_CAS_intents_and_P07_generation (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_CAS_intents_and_P07_generation) ... ok
+test_P07_late_LLM_result_has_no_send_or_submit (astrbot_plugin_astrbotex_interaction.tests.test_output_isolation.IsolationTests.test_P07_late_LLM_result_has_no_send_or_submit) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.066s
+
+OK
+test_P07_replacement_requires_confirmed_stop (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P07_replacement_requires_confirmed_stop) ... ok
+test_CAS_intents_and_P07_generation (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_CAS_intents_and_P07_generation) ... ok
+test_P07_late_LLM_result_has_no_send_or_submit (astrbot_plugin_astrbotex_interaction.tests.test_output_isolation.IsolationTests.test_P07_late_LLM_result_has_no_send_or_submit) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.065s
+
+OK
+test_P07_replacement_requires_confirmed_stop (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P07_replacement_requires_confirmed_stop) ... ok
+test_CAS_intents_and_P07_generation (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_CAS_intents_and_P07_generation) ... ok
+test_P07_late_LLM_result_has_no_send_or_submit (astrbot_plugin_astrbotex_interaction.tests.test_output_isolation.IsolationTests.test_P07_late_LLM_result_has_no_send_or_submit) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.065s
+
+OK
+test_P08_restart_review_no_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P08_restart_review_no_replay) ... ok
+test_P08_coordinator_start_does_not_resume (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P08_coordinator_start_does_not_resume) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.040s
+
+OK
+test_P08_restart_review_no_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P08_restart_review_no_replay) ... ok
+test_P08_coordinator_start_does_not_resume (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P08_coordinator_start_does_not_resume) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.039s
+
+OK
+test_P08_restart_review_no_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P08_restart_review_no_replay) ... ok
+test_P08_coordinator_start_does_not_resume (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P08_coordinator_start_does_not_resume) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.039s
+
+OK
+test_P08_restart_review_no_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P08_restart_review_no_replay) ... ok
+test_P08_coordinator_start_does_not_resume (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P08_coordinator_start_does_not_resume) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.037s
+
+OK
+test_P08_restart_review_no_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P08_restart_review_no_replay) ... ok
+test_P08_coordinator_start_does_not_resume (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P08_coordinator_start_does_not_resume) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.038s
+
+OK
+test_P08_restart_review_no_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P08_restart_review_no_replay) ... ok
+test_P08_coordinator_start_does_not_resume (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P08_coordinator_start_does_not_resume) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.042s
+
+OK
+test_P08_restart_review_no_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P08_restart_review_no_replay) ... ok
+test_P08_coordinator_start_does_not_resume (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P08_coordinator_start_does_not_resume) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.049s
+
+OK
+test_P08_restart_review_no_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P08_restart_review_no_replay) ... ok
+test_P08_coordinator_start_does_not_resume (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P08_coordinator_start_does_not_resume) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.042s
+
+OK
+test_P08_restart_review_no_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P08_restart_review_no_replay) ... ok
+test_P08_coordinator_start_does_not_resume (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P08_coordinator_start_does_not_resume) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.038s
+
+OK
+test_P08_restart_review_no_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P08_restart_review_no_replay) ... ok
+test_P08_coordinator_start_does_not_resume (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P08_coordinator_start_does_not_resume) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.038s
+
+OK
+test_P08_restart_review_no_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P08_restart_review_no_replay) ... ok
+test_P08_coordinator_start_does_not_resume (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P08_coordinator_start_does_not_resume) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.036s
+
+OK
+test_P08_restart_review_no_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P08_restart_review_no_replay) ... ok
+test_P08_coordinator_start_does_not_resume (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P08_coordinator_start_does_not_resume) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.038s
+
+OK
+test_P08_restart_review_no_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P08_restart_review_no_replay) ... ok
+test_P08_coordinator_start_does_not_resume (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P08_coordinator_start_does_not_resume) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.046s
+
+OK
+test_P08_restart_review_no_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P08_restart_review_no_replay) ... ok
+test_P08_coordinator_start_does_not_resume (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P08_coordinator_start_does_not_resume) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.036s
+
+OK
+test_P08_restart_review_no_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P08_restart_review_no_replay) ... ok
+test_P08_coordinator_start_does_not_resume (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P08_coordinator_start_does_not_resume) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.038s
+
+OK
+test_P08_restart_review_no_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P08_restart_review_no_replay) ... ok
+test_P08_coordinator_start_does_not_resume (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P08_coordinator_start_does_not_resume) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.037s
+
+OK
+test_P08_restart_review_no_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P08_restart_review_no_replay) ... ok
+test_P08_coordinator_start_does_not_resume (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P08_coordinator_start_does_not_resume) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.037s
+
+OK
+test_P08_restart_review_no_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P08_restart_review_no_replay) ... ok
+test_P08_coordinator_start_does_not_resume (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P08_coordinator_start_does_not_resume) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.037s
+
+OK
+test_P08_restart_review_no_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P08_restart_review_no_replay) ... ok
+test_P08_coordinator_start_does_not_resume (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P08_coordinator_start_does_not_resume) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.036s
+
+OK
+test_P08_restart_review_no_replay (astrbot_plugin_astrbotex_interaction.tests.test_task_store.TaskStoreTests.test_P08_restart_review_no_replay) ... ok
+test_P08_coordinator_start_does_not_resume (astrbot_plugin_astrbotex_interaction.tests.test_task_coordinator.CoordinatorTests.test_P08_coordinator_start_does_not_resume) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.037s
+
+OK
+test_P09_raw_text_empty_final_errors_chunks_not_success (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_raw_text_empty_final_errors_chunks_not_success) ... ok
+test_P09_round_limit (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_round_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.172s
+
+OK
+test_P09_raw_text_empty_final_errors_chunks_not_success (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_raw_text_empty_final_errors_chunks_not_success) ... ok
+test_P09_round_limit (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_round_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.176s
+
+OK
+test_P09_raw_text_empty_final_errors_chunks_not_success (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_raw_text_empty_final_errors_chunks_not_success) ... ok
+test_P09_round_limit (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_round_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.169s
+
+OK
+test_P09_raw_text_empty_final_errors_chunks_not_success (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_raw_text_empty_final_errors_chunks_not_success) ... ok
+test_P09_round_limit (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_round_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.170s
+
+OK
+test_P09_raw_text_empty_final_errors_chunks_not_success (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_raw_text_empty_final_errors_chunks_not_success) ... ok
+test_P09_round_limit (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_round_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.165s
+
+OK
+test_P09_raw_text_empty_final_errors_chunks_not_success (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_raw_text_empty_final_errors_chunks_not_success) ... ok
+test_P09_round_limit (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_round_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.167s
+
+OK
+test_P09_raw_text_empty_final_errors_chunks_not_success (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_raw_text_empty_final_errors_chunks_not_success) ... ok
+test_P09_round_limit (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_round_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.171s
+
+OK
+test_P09_raw_text_empty_final_errors_chunks_not_success (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_raw_text_empty_final_errors_chunks_not_success) ... ok
+test_P09_round_limit (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_round_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.164s
+
+OK
+test_P09_raw_text_empty_final_errors_chunks_not_success (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_raw_text_empty_final_errors_chunks_not_success) ... ok
+test_P09_round_limit (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_round_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.167s
+
+OK
+test_P09_raw_text_empty_final_errors_chunks_not_success (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_raw_text_empty_final_errors_chunks_not_success) ... ok
+test_P09_round_limit (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_round_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.168s
+
+OK
+test_P09_raw_text_empty_final_errors_chunks_not_success (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_raw_text_empty_final_errors_chunks_not_success) ... ok
+test_P09_round_limit (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_round_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.169s
+
+OK
+test_P09_raw_text_empty_final_errors_chunks_not_success (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_raw_text_empty_final_errors_chunks_not_success) ... ok
+test_P09_round_limit (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_round_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.168s
+
+OK
+test_P09_raw_text_empty_final_errors_chunks_not_success (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_raw_text_empty_final_errors_chunks_not_success) ... ok
+test_P09_round_limit (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_round_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.170s
+
+OK
+test_P09_raw_text_empty_final_errors_chunks_not_success (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_raw_text_empty_final_errors_chunks_not_success) ... ok
+test_P09_round_limit (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_round_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.175s
+
+OK
+test_P09_raw_text_empty_final_errors_chunks_not_success (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_raw_text_empty_final_errors_chunks_not_success) ... ok
+test_P09_round_limit (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_round_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.173s
+
+OK
+test_P09_raw_text_empty_final_errors_chunks_not_success (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_raw_text_empty_final_errors_chunks_not_success) ... ok
+test_P09_round_limit (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_round_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.171s
+
+OK
+test_P09_raw_text_empty_final_errors_chunks_not_success (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_raw_text_empty_final_errors_chunks_not_success) ... ok
+test_P09_round_limit (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_round_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.167s
+
+OK
+test_P09_raw_text_empty_final_errors_chunks_not_success (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_raw_text_empty_final_errors_chunks_not_success) ... ok
+test_P09_round_limit (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_round_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.176s
+
+OK
+test_P09_raw_text_empty_final_errors_chunks_not_success (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_raw_text_empty_final_errors_chunks_not_success) ... ok
+test_P09_round_limit (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_round_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.164s
+
+OK
+test_P09_raw_text_empty_final_errors_chunks_not_success (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_raw_text_empty_final_errors_chunks_not_success) ... ok
+test_P09_round_limit (astrbot_plugin_astrbotex_interaction.tests.test_planning_tools.PlanningTests.test_P09_round_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.170s
+
+OK

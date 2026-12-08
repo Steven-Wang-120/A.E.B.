@@ -1,0 +1,181 @@
+/usr/local/lib/python3.12/site-packages/jieba/__init__.py:44: SyntaxWarning: invalid escape sequence '\.'
+  re_han_default = re.compile("([\u4E00-\u9FD5a-zA-Z0-9+#&\._%\-]+)", re.U)
+/usr/local/lib/python3.12/site-packages/jieba/__init__.py:46: SyntaxWarning: invalid escape sequence '\s'
+  re_skip_default = re.compile("(\r\n|\s)", re.U)
+/usr/local/lib/python3.12/site-packages/jieba/finalseg/__init__.py:78: SyntaxWarning: invalid escape sequence '\.'
+  re_skip = re.compile("([a-zA-Z0-9]+(?:\.\d+)?%?)")
+test_100_markers_actual_public_chain_O01_O02_O03 (astrbot_plugin_astrbotex_interaction.tests.test_host_decision_composition.HostDecisionCompositionTests.test_100_markers_actual_public_chain_O01_O02_O03) ... ERROR
+test_AEB_restart_and_fresh_EX_manual_review_no_replay (astrbot_plugin_astrbotex_interaction.tests.test_host_decision_composition.HostDecisionCompositionTests.test_AEB_restart_and_fresh_EX_manual_review_no_replay) ... ERROR
+test_P02_real_proved_failure_replans_suffix_without_completed_start_replay (astrbot_plugin_astrbotex_interaction.tests.test_host_decision_composition.HostDecisionCompositionTests.test_P02_real_proved_failure_replans_suffix_without_completed_start_replay) ... ERROR
+test_P07_real_ADMIN_update_waits_for_stop_and_revokes_late_emit (astrbot_plugin_astrbotex_interaction.tests.test_host_decision_composition.HostDecisionCompositionTests.test_P07_real_ADMIN_update_waits_for_stop_and_revokes_late_emit) ... ERROR
+test_emit_question_and_finish_queue_actual_public_xor_tts (astrbot_plugin_astrbotex_interaction.tests.test_host_decision_composition.HostDecisionCompositionTests.test_emit_question_and_finish_queue_actual_public_xor_tts) ... ERROR
+test_joint_three_steps_actual_owner_once_and_verified_journal (astrbot_plugin_astrbotex_interaction.tests.test_host_decision_composition.HostDecisionCompositionTests.test_joint_three_steps_actual_owner_once_and_verified_journal) ... ERROR
+test_real_disabled_business_rejection_is_durable_not_retry (astrbot_plugin_astrbotex_interaction.tests.test_host_decision_composition.HostDecisionCompositionTests.test_real_disabled_business_rejection_is_durable_not_retry) ... ok
+test_real_missing_stop_proof_prevents_update_advance (astrbot_plugin_astrbotex_interaction.tests.test_host_decision_composition.HostDecisionCompositionTests.test_real_missing_stop_proof_prevents_update_advance) ... ERROR
+test_true_update_cancel_authority_and_late_provider_result (astrbot_plugin_astrbotex_interaction.tests.test_host_decision_composition.HostDecisionCompositionTests.test_true_update_cancel_authority_and_late_provider_result) ... ok
+
+======================================================================
+ERROR: test_100_markers_actual_public_chain_O01_O02_O03 (astrbot_plugin_astrbotex_interaction.tests.test_host_decision_composition.HostDecisionCompositionTests.test_100_markers_actual_public_chain_O01_O02_O03)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/asyncio/base_events.py", line 691, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/test_host_decision_composition.py", line 108, in test_100_markers_actual_public_chain_O01_O02_O03
+    command = await h.started(task_id)
+              ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/host_decision_helper.py", line 355, in started
+    await self.wait(accepted_current, 'current step goal and real ledger accepted')
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/host_decision_helper.py", line 311, in wait
+    if predicate():
+       ^^^^^^^^^^^
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/host_decision_helper.py", line 344, in accepted_current
+    matches = [c for c in self.owner.starts if c.task_id == task_id
+                                               ^^^^^^^^^
+AttributeError: 'ActionCommand' object has no attribute 'task_id'
+
+======================================================================
+ERROR: test_AEB_restart_and_fresh_EX_manual_review_no_replay (astrbot_plugin_astrbotex_interaction.tests.test_host_decision_composition.HostDecisionCompositionTests.test_AEB_restart_and_fresh_EX_manual_review_no_replay)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/asyncio/base_events.py", line 691, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/test_host_decision_composition.py", line 355, in test_AEB_restart_and_fresh_EX_manual_review_no_replay
+    command = await h.started(task_id)
+              ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/host_decision_helper.py", line 355, in started
+    await self.wait(accepted_current, 'current step goal and real ledger accepted')
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/host_decision_helper.py", line 311, in wait
+    if predicate():
+       ^^^^^^^^^^^
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/host_decision_helper.py", line 344, in accepted_current
+    matches = [c for c in self.owner.starts if c.task_id == task_id
+                                               ^^^^^^^^^
+AttributeError: 'ActionCommand' object has no attribute 'task_id'
+
+======================================================================
+ERROR: test_P02_real_proved_failure_replans_suffix_without_completed_start_replay (astrbot_plugin_astrbotex_interaction.tests.test_host_decision_composition.HostDecisionCompositionTests.test_P02_real_proved_failure_replans_suffix_without_completed_start_replay)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/asyncio/base_events.py", line 691, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/test_host_decision_composition.py", line 205, in test_P02_real_proved_failure_replans_suffix_without_completed_start_replay
+    first = await h.started(task_id)
+            ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/host_decision_helper.py", line 355, in started
+    await self.wait(accepted_current, 'current step goal and real ledger accepted')
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/host_decision_helper.py", line 311, in wait
+    if predicate():
+       ^^^^^^^^^^^
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/host_decision_helper.py", line 344, in accepted_current
+    matches = [c for c in self.owner.starts if c.task_id == task_id
+                                               ^^^^^^^^^
+AttributeError: 'ActionCommand' object has no attribute 'task_id'
+
+======================================================================
+ERROR: test_P07_real_ADMIN_update_waits_for_stop_and_revokes_late_emit (astrbot_plugin_astrbotex_interaction.tests.test_host_decision_composition.HostDecisionCompositionTests.test_P07_real_ADMIN_update_waits_for_stop_and_revokes_late_emit)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/asyncio/base_events.py", line 691, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/test_host_decision_composition.py", line 330, in test_P07_real_ADMIN_update_waits_for_stop_and_revokes_late_emit
+    newer = await h.started(task_id)
+            ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/host_decision_helper.py", line 355, in started
+    await self.wait(accepted_current, 'current step goal and real ledger accepted')
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/host_decision_helper.py", line 311, in wait
+    if predicate():
+       ^^^^^^^^^^^
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/host_decision_helper.py", line 344, in accepted_current
+    matches = [c for c in self.owner.starts if c.task_id == task_id
+                                               ^^^^^^^^^
+AttributeError: 'ActionCommand' object has no attribute 'task_id'
+
+======================================================================
+ERROR: test_emit_question_and_finish_queue_actual_public_xor_tts (astrbot_plugin_astrbotex_interaction.tests.test_host_decision_composition.HostDecisionCompositionTests.test_emit_question_and_finish_queue_actual_public_xor_tts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/asyncio/base_events.py", line 691, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/test_host_decision_composition.py", line 73, in test_emit_question_and_finish_queue_actual_public_xor_tts
+    command = await h.started(task_id)
+              ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/host_decision_helper.py", line 355, in started
+    await self.wait(accepted_current, 'current step goal and real ledger accepted')
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/host_decision_helper.py", line 311, in wait
+    if predicate():
+       ^^^^^^^^^^^
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/host_decision_helper.py", line 344, in accepted_current
+    matches = [c for c in self.owner.starts if c.task_id == task_id
+                                               ^^^^^^^^^
+AttributeError: 'ActionCommand' object has no attribute 'task_id'
+
+======================================================================
+ERROR: test_joint_three_steps_actual_owner_once_and_verified_journal (astrbot_plugin_astrbotex_interaction.tests.test_host_decision_composition.HostDecisionCompositionTests.test_joint_three_steps_actual_owner_once_and_verified_journal)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/asyncio/base_events.py", line 691, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/test_host_decision_composition.py", line 34, in test_joint_three_steps_actual_owner_once_and_verified_journal
+    command = await h.started(task_id, index)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/host_decision_helper.py", line 355, in started
+    await self.wait(accepted_current, 'current step goal and real ledger accepted')
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/host_decision_helper.py", line 311, in wait
+    if predicate():
+       ^^^^^^^^^^^
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/host_decision_helper.py", line 344, in accepted_current
+    matches = [c for c in self.owner.starts if c.task_id == task_id
+                                               ^^^^^^^^^
+AttributeError: 'ActionCommand' object has no attribute 'task_id'
+
+======================================================================
+ERROR: test_real_missing_stop_proof_prevents_update_advance (astrbot_plugin_astrbotex_interaction.tests.test_host_decision_composition.HostDecisionCompositionTests.test_real_missing_stop_proof_prevents_update_advance)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/asyncio/base_events.py", line 691, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/test_host_decision_composition.py", line 153, in test_real_missing_stop_proof_prevents_update_advance
+    command = await h.started(task_id)
+              ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/host_decision_helper.py", line 355, in started
+    await self.wait(accepted_current, 'current step goal and real ledger accepted')
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/host_decision_helper.py", line 311, in wait
+    if predicate():
+       ^^^^^^^^^^^
+  File "/delegate/astrbot_plugin_astrbotex_interaction/tests/host_decision_helper.py", line 344, in accepted_current
+    matches = [c for c in self.owner.starts if c.task_id == task_id
+                                               ^^^^^^^^^
+AttributeError: 'ActionCommand' object has no attribute 'task_id'
+
+----------------------------------------------------------------------
+Ran 9 tests in 7.794s
+
+FAILED (errors=7)

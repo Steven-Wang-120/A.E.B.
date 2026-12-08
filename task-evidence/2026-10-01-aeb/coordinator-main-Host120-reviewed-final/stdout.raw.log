@@ -1,0 +1,30 @@
+[32m[00:35:16.660][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:571]: [1mAstrBotEX platform adapter not found yet; waiting for platform load.[0m
+[32m[00:35:16.661][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:552]: [1mAstrBotEX ZeroMQ channels started: text=39911, audio=46595, vision=38701[0m
+[32m[00:35:16.709][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:1313]: [1mAstrBotEX ZeroMQ channels stopped.[0m
+[32m[00:35:16.730][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:571]: [1mAstrBotEX platform adapter not found yet; waiting for platform load.[0m
+[32m[00:35:16.730][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:552]: [1mAstrBotEX ZeroMQ channels started: text=33921, audio=51497, vision=42817[0m
+[32m[00:35:16.761][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:1313]: [1mAstrBotEX ZeroMQ channels stopped.[0m
+[32m[00:35:16.780][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:571]: [1mAstrBotEX platform adapter not found yet; waiting for platform load.[0m
+[32m[00:35:16.781][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:552]: [1mAstrBotEX ZeroMQ channels started: text=36849, audio=38393, vision=47591[0m
+[32m[00:35:16.875][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:1313]: [1mAstrBotEX ZeroMQ channels stopped.[0m
+[32m[00:35:16.893][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:571]: [1mAstrBotEX platform adapter not found yet; waiting for platform load.[0m
+[32m[00:35:16.893][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:552]: [1mAstrBotEX ZeroMQ channels started: text=57641, audio=55513, vision=57873[0m
+[32m[00:35:16.922][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:1313]: [1mAstrBotEX ZeroMQ channels stopped.[0m
+[32m[00:35:16.942][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:571]: [1mAstrBotEX platform adapter not found yet; waiting for platform load.[0m
+[32m[00:35:16.942][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:552]: [1mAstrBotEX ZeroMQ channels started: text=45383, audio=35323, vision=41793[0m
+[32m[00:35:16.976][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:1313]: [1mAstrBotEX ZeroMQ channels stopped.[0m
+[32m[00:35:17.728][0m [Core] [33m[1m[WARN][0m [asyncio.base_events:1994]: [33m[1mExecuting <Task finished name='Task-144' coro=<PlanningTests.test_P09_raw_text_empty_final_errors_chunks_not_success() done, defined at /delegate/astrbot_plugin_astrbotex_interaction/tests/test_planning_tools.py:57> result=None created at /usr/local/lib/python3.12/asyncio/runners.py:100> took 0.114 seconds[0m
+[32m[00:35:20.610][0m [Core] [33m[1m[WARN][0m [asyncio.base_events:1994]: [33m[1mExecuting <Task finished name='Task-224' coro=<IsolationTests.test_100_seeded_private_marker_combinations_no_leak() done, defined at /delegate/astrbot_plugin_astrbotex_interaction/tests/test_output_isolation.py:23> result=None created at /usr/local/lib/python3.12/asyncio/runners.py:100> took 2.737 seconds[0m
+[32m[00:35:22.150][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:571]: [1mAstrBotEX platform adapter not found yet; waiting for platform load.[0m
+[32m[00:35:22.151][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:552]: [1mAstrBotEX ZeroMQ channels started: text=59805, audio=36869, vision=35771[0m
+[32m[00:35:22.194][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:1313]: [1mAstrBotEX ZeroMQ channels stopped.[0m
+[32m[00:35:22.220][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:571]: [1mAstrBotEX platform adapter not found yet; waiting for platform load.[0m
+[32m[00:35:22.220][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:552]: [1mAstrBotEX ZeroMQ channels started: text=59805, audio=36869, vision=35771[0m
+[32m[00:35:22.335][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:1313]: [1mAstrBotEX ZeroMQ channels stopped.[0m
+[32m[00:35:22.336][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:1313]: [1mAstrBotEX ZeroMQ channels stopped.[0m
+[32m[00:35:22.352][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:571]: [1mAstrBotEX platform adapter not found yet; waiting for platform load.[0m
+[32m[00:35:22.352][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:552]: [1mAstrBotEX ZeroMQ channels started: text=42095, audio=49339, vision=35353[0m
+[32m[00:35:22.454][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:1313]: [1mAstrBotEX ZeroMQ channels stopped.[0m
+[32m[00:35:22.472][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:571]: [1mAstrBotEX platform adapter not found yet; waiting for platform load.[0m
+[32m[00:35:22.472][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:552]: [1mAstrBotEX ZeroMQ channels started: text=39375, audio=58885, vision=48799[0m
+[32m[00:35:22.552][0m [Core] [1m[INFO][0m [astrbot_plugin_astrbotex_interaction.main:1313]: [1mAstrBotEX ZeroMQ channels stopped.[0m
