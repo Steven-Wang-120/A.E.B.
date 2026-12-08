@@ -15,6 +15,7 @@ const bridge = window.AstrBotPluginPage;
 const ENDPOINT = {
   settings: "upper/settings",
   settingsSave: "upper/settings/save",
+  routingTest: "upper/routing/test",
   actions: "upper/actions",
   actionsSave: "upper/actions/save",
   actionsSync: "upper/actions/sync",
@@ -30,7 +31,7 @@ const PANEL_META = {
   overview: ["工作概览", "连接状态、编排配置与最近的本地计划。", "概览"],
   actions: ["动作目录", "维护动作说明、参数与技能，为模型编排提供清晰的能力目录。", "动作目录"],
   prompts: ["提示词规范", "直接查看与编辑生效全文，路由和编排规范分别保存。", "提示词规范"],
-  settings: ["连接设置", "跟随 AstrBot 会话模型，管理上位编排和 EX 控制通道。", "连接设置"],
+  settings: ["连接设置", "配置副脑接口、管理上位编排和 EX 控制通道。", "连接设置"],
   records: ["计划记录", "查看本地计划、已发前缀、未发后缀与真实投递状态。", "计划记录"],
 };
 
@@ -831,6 +832,13 @@ function renderSettings() {
   if (!state.settings) return;
   const values = state.settings.settings;
   $("field-timeout").value = values.model_timeout_s;
+  $("field-routing-backend").value = values.routing_backend || "host";
+  $("field-routing-url").value = values.routing_url || "";
+  $("field-routing-model").value = values.routing_model || "";
+  $("field-routing-key").value = "";
+  $("field-routing-key-clear").checked = false;
+  setText($("routing-key-state"), state.settings.routing_key_configured ? "已保存 Key；不会回显。" : "尚未保存 Key。允许免 Key 的本地接口。");
+  updateRoutingFields();
   $("field-upper-enabled").checked = values.upper_enabled === true;
   $("field-control-enabled").checked = values.control_enabled === true;
   $("field-bind-host").value = values.control_bind_host || "";
@@ -860,6 +868,11 @@ function collectSettings() {
     control_peer_id: $("field-peer").value.trim(),
     robot_id: $("field-robot").value.trim(),
     model_timeout_s: Number($("field-timeout").value),
+    routing_backend: $("field-routing-backend").value,
+    routing_url: $("field-routing-url").value.trim(),
+    routing_model: $("field-routing-model").value.trim(),
+    ...($("field-routing-key").value ? {routing_api_key:$("field-routing-key").value} : {}),
+    ...($("field-routing-key-clear").checked ? {routing_api_key_clear:true} : {}),
   };
 }
 
@@ -879,6 +892,15 @@ function settingsDirty() {
 
 function validateSettings() {
   let ok = true;
+  if ($("field-routing-backend").value === "openai" &&
+      (!$("field-routing-url").value.trim() || !$("field-routing-model").value.trim())) {
+    toast("请填写副脑 URL 和模型名。", "bad");
+    return false;
+  }
+  if ($("field-routing-key-clear").checked && $("field-routing-key").value) {
+    toast("请只选择更换或清除 Key。", "bad");
+    return false;
+  }
   const port = Number($("field-port").value);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     setFieldError("field-port", "error-port", "端口需要是 1 到 65535 之间的整数。");
@@ -909,6 +931,36 @@ function validateSettings() {
     if (invalid) invalid.focus();
   }
   return ok;
+}
+
+function updateRoutingFields() {
+  $("routing-llm-fields").hidden = $("field-routing-backend").value !== "openai";
+}
+
+async function testRouting() {
+  if (!state.settings || state.busy.testRouting) return;
+  const button = $("btn-test-routing");
+  const settings = collectSettings();
+  const draft = Object.fromEntries(Object.entries(settings).filter(([key]) =>
+    key.startsWith("routing_") || key === "model_timeout_s"));
+  const signature = JSON.stringify(draft);
+  const revision = state.settings.revision;
+  const resultNode = $("routing-test-result");
+  state.busy.testRouting = true;
+  button.disabled = true;
+  setText(resultNode, "正在测试副脑分类响应…");
+  const result = await apiPost(ENDPOINT.routingTest, {expected_revision:revision, settings:draft});
+  state.busy.testRouting = false;
+  button.disabled = false;
+  const current = Object.fromEntries(Object.entries(collectSettings()).filter(([key]) =>
+    key.startsWith("routing_") || key === "model_timeout_s"));
+  if (revision !== state.settings?.revision || signature !== JSON.stringify(current)) {
+    setText(resultNode, "配置已修改，上次测速结果已失效。请重新测速。");
+    return;
+  }
+  setText(resultNode, result.ok
+    ? `响应 ${result.data.elapsed_ms} ms · 测试路由：${ROUTE_LABEL[result.data.route] || result.data.route} · 未保存配置`
+    : "测速失败，请检查 URL、模型名、Key 与连接。");
 }
 
 async function saveSettings() {
@@ -1339,6 +1391,11 @@ function wireActions() {
   });
 
   $("btn-save-settings").addEventListener("click", () => saveSettings());
+  $("field-routing-backend").addEventListener("change", updateRoutingFields);
+  $("btn-test-routing").addEventListener("click", testRouting);
+  $("settings-form").addEventListener("input", () => {
+    setText($("routing-test-result"), "配置已修改，请重新测速。测速不会保存或控制机械臂。");
+  });
   $("btn-more-plans").addEventListener("click", () => loadPlans({ append: true }));
 }
 

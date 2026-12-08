@@ -2,8 +2,9 @@
 
 This module is deliberately a *wiring* layer.  It validates HTTP input, calls
 the injected repositories and shapes the response body.  It never keeps a
-second copy of the settings values or of the action catalog, and it never
-calls the upper pipeline, a model provider or the ZeroMQ control channel.
+second copy of the settings values or of the action catalog. The explicit
+routing speed probe calls the selected classifier without saving; other metadata
+operations never call a model. No route calls the upper pipeline or sends controls.
 
 Ownership (C00): this file is created by B07.  ``main.py`` is owned by B10 and
 is not touched here; B10 calls :func:`register_upper_api` from the plugin
@@ -41,6 +42,7 @@ PLUGIN_NAME = "astrbot_plugin_astrbotex_interaction"
 ROUTE_SPECS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("upper/settings", ("GET",)),
     ("upper/settings/save", ("POST",)),
+    ("upper/routing/test", ("POST",)),
     ("upper/providers", ("GET",)),
     ("upper/actions", ("GET",)),
     ("upper/actions/sync", ("POST",)),
@@ -55,6 +57,7 @@ ROUTE_SPECS: tuple[tuple[str, tuple[str, ...]], ...] = (
 _HANDLER_NAMES = {
     "upper/settings": "get_settings",
     "upper/settings/save": "save_settings",
+    "upper/routing/test": "test_routing",
     "upper/providers": "get_providers",
     "upper/actions": "get_actions",
     "upper/actions/sync": "sync_actions",
@@ -87,6 +90,10 @@ APPLY_SCOPE: dict[str, str] = {
     "routing_prompt": "next_input",
     "planning_prompt": "next_input",
     "model_timeout_s": "next_input",
+    "routing_backend": "next_input",
+    "routing_url": "next_input",
+    "routing_model": "next_input",
+
     "control_enabled": "reload_required",
     "control_bind_host": "reload_required",
     "control_port": "reload_required",
@@ -94,6 +101,7 @@ APPLY_SCOPE: dict[str, str] = {
     "robot_id": "reload_required",
 }
 
+WRITE_ONLY_SETTINGS = frozenset({"routing_api_key", "routing_api_key_clear"})
 SETTING_FIELDS: tuple[str, ...] = tuple(APPLY_SCOPE)
 PROMPT_KINDS: tuple[str, ...] = ("routing", "planning")
 _PROMPT_SETTING = {"routing": "routing_prompt", "planning": "planning_prompt"}
@@ -468,6 +476,16 @@ def _settings_view(repo: SettingsRepository) -> _SettingsView:
 
 
 def _validate_setting_value(name: str, value: Any) -> Any:
+    if name == "routing_api_key_clear":
+        if type(value) is not bool:
+            raise UpperApiError("invalid_request", "清除 Key 必须是布尔值")
+        return value
+    if name.startswith("routing_") and name != "routing_prompt":
+        from .upper_settings import _validate_routing, UpperSettingsError
+        try:
+            return _validate_routing(value, name)
+        except UpperSettingsError:
+            raise UpperApiError("invalid_request", "副脑配置不合法，请检查接口类型、URL 和模型名") from None
     kind = _schema_type(name)
     if kind == "bool":
         if not isinstance(value, bool):
@@ -849,7 +867,8 @@ class UpperApi:
         view = _settings_view(repository)
         return self._ok(
             {
-                "settings": {name: view.values.get(name) for name in SETTING_FIELDS},
+                "settings": {name: ("" if name == "routing_api_key" else False if name == "routing_api_key_clear" else view.values.get(name)) for name in SETTING_FIELDS},
+                "routing_key_configured": bool(repository.key_configured()) if callable(getattr(repository, "key_configured", None)) else False,
                 "revision": view.revision,
                 "apply_scope": dict(APPLY_SCOPE),
                 "sources": {name: view.sources.get(name, "default") for name in SETTING_FIELDS},
@@ -912,7 +931,7 @@ class UpperApi:
         if not settings:
             raise UpperApiError("invalid_request", "settings 不能为空")
 
-        unknown = [key for key in settings if key not in APPLY_SCOPE]
+        unknown = [key for key in settings if key not in APPLY_SCOPE and key not in WRITE_ONLY_SETTINGS]
         if unknown:
             raise UpperApiError(
                 "field_not_allowed", "不接受的设置字段: " + ", ".join(sorted(unknown))
@@ -932,15 +951,47 @@ class UpperApi:
             new_revision = expected_revision + 1
 
         changed = [key for key, value in cleaned.items() if current.values.get(key) != value]
-        reload_required = [key for key in changed if APPLY_SCOPE[key] == "reload_required"]
+        reload_required = [key for key in changed if APPLY_SCOPE.get(key, "next_input") == "reload_required"]
         return self._ok(
             {
                 "revision": new_revision,
                 "changed": changed,
                 "reload_required": reload_required,
-                "next_input": [key for key in changed if APPLY_SCOPE[key] == "next_input"],
+                "next_input": [key for key in changed if APPLY_SCOPE.get(key, "next_input") == "next_input"],
             }
         )
+
+    async def test_routing(self) -> Any:
+        return await self._dispatch(self._test_routing)
+
+    async def _test_routing(self) -> Any:
+        from types import SimpleNamespace
+        from .upper_models import UpperModels
+        from .upper_prompts import ROUTING_CONTRACT
+        repository = self._require("settings")
+        payload = _require_mapping(await self.request.json(default={}), "请求体")
+        revision = _require_revision(payload.get("expected_revision"))
+        current = _settings_view(repository)
+        if revision != current.revision:
+            raise UpperApiError("revision_conflict", "副脑配置已更新，请重新载入")
+        raw = _require_mapping(payload.get("settings", {}), "settings")
+        allowed = {"routing_backend","routing_url","routing_model","routing_api_key","routing_api_key_clear","model_timeout_s"}
+        if set(raw)-allowed:
+            raise UpperApiError("field_not_allowed", "测速只接受副脑配置")
+        patch = {key:_validate_setting_value(key,value) for key,value in raw.items()}
+        if not callable(getattr(repository, "freeze_routing", None)):
+            raise UpperApiError("dependency_unavailable", "副脑配置仓储尚未就绪")
+        config = self._repository_call("副脑配置", lambda: repository.freeze_routing(current.raw, patch=patch))
+        prompt = "判断用户是只聊天、只要求动作，还是要求动作并说话。只输出三项概率的 JSON。\n"+ROUTING_CONTRACT
+        snapshot = SimpleNamespace(routing_prompt=prompt, routing_version=hashlib.sha256(prompt.encode()).hexdigest())
+        try:
+            result = await UpperModels(self.host, timeout_s=config["timeout_s"]).classify(
+                "你好，请和我打个招呼。", snapshot, routing_config=config)
+        except Exception as exc:
+            code = getattr(exc, "code", "decision_error")
+            raise UpperApiError("dependency_unavailable", "副脑测速失败（"+str(code)+"），请检查连接、模型名和 Key") from None
+        return self._ok({"elapsed_ms":result.evidence.elapsed_ms,"route":result.route,
+                         "probabilities":result.probabilities.to_dict(),"saved":False})
 
     # -- providers --------------------------------------------------------
 
@@ -1382,6 +1433,7 @@ class UpperApiRegistration:
 
 
 _DESCRIPTIONS = {
+    "upper/routing/test": "测试副脑分类响应速度，不保存配置或发送控制指令",
     "upper/settings": "Read upper-control settings, revision and runtime state",
     "upper/settings/save": "Save upper-control settings with revision CAS",
     "upper/providers": "List configured Host chat providers (ids only, no secrets)",

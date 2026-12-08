@@ -230,25 +230,12 @@ class UpperStackAcceptanceTests(unittest.IsolatedAsyncioTestCase):
         await self.plugin.initialize()
 
     def seed_catalog(self) -> None:
-        from astrbot_plugin_astrbotex_interaction.action_catalog import ActionCatalog
+        from astrbot_plugin_astrbotex_interaction.action_catalog import RegisteredActionCatalog
 
-        catalog = ActionCatalog(self.data_root)
+        catalog = RegisteredActionCatalog(self.data_root)
         if catalog.refs():
             return
-        catalog.save(
-            {
-                "action_ref": "pick_cup",
-                "level": "basic",
-                "name": "拿杯子",
-                "description": "拿起目标杯子",
-                "action_id": "ex.pick",
-                "parameters": [],
-                "usage_stages": [],
-                "skill_markdown": "## 拿杯子\n靠近并抓取目标杯子。",
-                "enabled": True,
-            },
-            expected_revision=0,
-        )
+        catalog.reconcile([{"action_id":"ex.pick", "available":True}], expected_revision=0)
 
     async def attach_peer(self, **kwargs: Any) -> LoopbackExPeer:
         self.peer = LoopbackExPeer(
@@ -443,7 +430,7 @@ class UpperStackAcceptanceTests(unittest.IsolatedAsyncioTestCase):
         context = RecordingContext()
         self.plugin.context = context
         await self.plugin.initialize()
-        self.assertEqual(len(context.web_apis), 10)
+        self.assertEqual(len(context.web_apis), 12)
         self.assertTrue(self.plugin.upper_status["api_registered"])
         self.assertFalse(self.plugin.upper_ready)
         self.assertNotIn("control", self.plugin._transport_status()["channels"])

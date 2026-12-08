@@ -420,11 +420,13 @@ class PromptAssembler:
             settings_map.get("planning_prompt"), "body_planning"
         )
 
+        history_rule = "Earlier user and assistant messages are conversation history. Only the latest user input is an instruction to perform a new action; never replay an old instruction."
         routing_prompt = "\n\n".join(
             [
                 SPEC_BEGIN,
                 routing_text.strip(),
                 SPEC_END,
+                history_rule,
                 ROUTING_CONTRACT,
             ]
         )
@@ -442,6 +444,7 @@ class PromptAssembler:
                 SPEC_END,
                 catalog_block,
                 f"本次可用动作 {enabled_count} 项，已禁用 {disabled_count} 项。",
+                history_rule,
                 route_rule,
                 OUTPUT_CONTRACT,
             ]

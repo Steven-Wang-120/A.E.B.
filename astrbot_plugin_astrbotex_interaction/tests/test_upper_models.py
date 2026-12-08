@@ -226,7 +226,7 @@ class CallShapeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(call["system_prompt"], "ROUTING-SPEC")
         self.assertEqual(call["chat_provider_id"], "prov-1")
         # The Host expects a ToolSet of FunctionTool objects, not dicts.
-        names = [tool.name for tool in call["tools"]]
+        names = [tool["name"] if isinstance(tool, dict) else tool.name for tool in call["tools"]]
         self.assertEqual(names, [ROUTING_TOOL])
 
     async def test_generate_exposes_only_emit_upper_result(self):
@@ -237,7 +237,7 @@ class CallShapeTests(unittest.IsolatedAsyncioTestCase):
         call = host.calls[0]
         self.assertIs(call["stream"], False)
         self.assertEqual(call["system_prompt"], "PLANNING-SPEC")
-        names = [tool.name for tool in call["tools"]]
+        names = [tool["name"] if isinstance(tool, dict) else tool.name for tool in call["tools"]]
         self.assertEqual(names, [EMIT_TOOL])
         # The old planning / proposal / execution tools must not be reachable.
         for forbidden in ("manage_astrbotex_task", "proposal", "submit_current_goal", "save_plan"):

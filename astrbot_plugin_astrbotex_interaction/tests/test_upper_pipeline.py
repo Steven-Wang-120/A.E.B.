@@ -61,7 +61,7 @@ class FakeModels:
 
 
 class FakePrompts:
-    def build(self, settings_snapshot, catalog_snapshot):
+    def build(self, settings_snapshot, catalog_snapshot, *, route=None):
         # Field names follow B02's PromptSnapshot, which is what B10 injects.
         return {"routing_prompt": "routing", "planning_prompt": "planning",
                 "catalog_version": "catalog-1", "content_hash": "prompt-1",
@@ -96,7 +96,7 @@ class SpyControl:
         self.capabilities_calls: list[bytes] = []
         self.inject_calls: list[tuple[bytes, dict]] = []
 
-    async def capabilities(self, peer):
+    async def capabilities(self, peer, *, refresh=False):
         self.capabilities_calls.append(peer)
         if self.capabilities_error:
             raise self.capabilities_error

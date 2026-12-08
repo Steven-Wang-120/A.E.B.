@@ -1,15 +1,16 @@
 """B03 three-way decision and private content generation.
 
-Two stages use AstrBot's current chat LLM, with no side effects:
+Classification and generation are private calls with no control side effects:
 
 * :meth:`UpperModels.classify` asks a routing model for three probabilities and
   lets the *framework* pick the route by argmax. The model never decides.
 * :meth:`UpperModels.generate` asks a content model for one
   ``emit_upper_result`` payload under the frozen prompt snapshot.
 
-Both run as private tool loops. Neither sends a chat message, opens a socket or
-touches the database — ``UpperPipeline`` (B05) owns those. The only thing that
-leaves this module is a validated B00 object plus internal evidence.
+The default classification and brain generation use private Host tool loops.
+Classification can instead call an independently configured HTTP LLM. None of
+these calls sends a public message or controls hardware; ``UpperPipeline`` (B05)
+owns those exits. Results carry validated B00 objects and internal evidence.
 
 Fencing: every call captures the current generation token. :meth:`invalidate`
 (config switch, plugin shutdown, user cancel) bumps it, so an in-flight call or
@@ -269,18 +270,21 @@ class UpperModels:
                     ErrorCode.PROVIDER_UNAVAILABLE,
                     f"host adapter must expose {attribute}()",
                 )
+        # Warm public Host types during component setup, outside call budgets.
+        _toolset((ROUTING_TOOL_SPEC,))
+        _message("user", "")
         self._host = host
         self._timeout_s = float(timeout_s)
         self._max_rounds = int(max_rounds)
         self._clock = clock
         self._fence = 0
 
-    def for_turn(self, *, timeout_s: float | None = None, origin: str = "") -> "_UpperModelTurn":
+    def for_turn(self, *, timeout_s: float | None = None, origin: str = "", history: tuple = (), routing_config: dict | None = None) -> "_UpperModelTurn":
         """Freeze this input's timeout/origin while retaining the shared cancel fence."""
         budget = self._timeout_s if timeout_s is None else float(timeout_s)
         if not 0 < budget <= 600:
             _fail(ErrorCode.GENERATION_ERROR, "timeout_s must be finite and in (0, 600]")
-        return _UpperModelTurn(self, budget, origin)
+        return _UpperModelTurn(self, budget, origin, history, dict(routing_config or {}))
 
     # -- fence ------------------------------------------------------------
 
@@ -389,8 +393,13 @@ class UpperModels:
         self._check_fence(token)
         if response is None or getattr(response, "is_chunk", False):
             _fail(ErrorCode.INVALID_PROVIDER_RESPONSE, "expected one complete response")
-        if getattr(response, "role", None) != "assistant":
-            _fail(ErrorCode.INVALID_PROVIDER_RESPONSE, "response is not an assistant turn")
+        role = getattr(response, "role", None)
+        # AstrBot marks an assistant response containing tool calls as "tool".
+        # The routing and generation handlers still validate the call and payload.
+        if role != "assistant" and not (
+            role == "tool" and getattr(response, "tools_call_name", None)
+        ):
+            _fail(ErrorCode.INVALID_PROVIDER_RESPONSE, "expected an assistant turn or a tool call")
         return response
 
     @staticmethod
@@ -427,25 +436,37 @@ class UpperModels:
         prompt_snapshot: Any,
         *,
         origin: str = "",
+        history: tuple = (),
         timeout_s: float | None = None,
+        routing_config: dict | None = None,
     ) -> ClassificationResult:
         """Return the framework's route decision, never the model's."""
         self._require_input(input_text)
-        resolved, model_id = self._resolve_provider(origin)
+        config = routing_config or {}
+        external = config.get("backend", "host") == "openai"
+        resolved, model_id = ("independent_llm", config.get("model", "")) if external else self._resolve_provider(origin)
         token = self._fence
         started = self._clock()
         budget = self._timeout_s if timeout_s is None else self.for_turn(timeout_s=timeout_s).timeout_s
         deadline = started + budget
-
-        response = await self._call(
-            provider_id=resolved,
-            system_prompt=prompt_snapshot.routing_prompt,
-            contexts=[_message("user", input_text)],
-            tools=_toolset((ROUTING_TOOL_SPEC,)),
-            deadline=deadline,
-            token=token,
-        )
-        payload = self._routing_payload(response)
+        if external:
+            from .routing_llm import classify_remote
+            self._check_fence(token)
+            try:
+                payload = await asyncio.wait_for(classify_remote(config, input_text, prompt_snapshot.routing_prompt, history, budget), budget)
+            except asyncio.TimeoutError:
+                _fail(ErrorCode.GENERATION_TIMEOUT, "routing call timed out")
+            self._check_fence(token)
+        else:
+            response = await self._call(
+                provider_id=resolved,
+                system_prompt=prompt_snapshot.routing_prompt,
+                contexts=[_message(role, text) for role, text in history] + [_message("user", input_text)],
+                tools=_toolset((ROUTING_TOOL_SPEC,)),
+                deadline=deadline,
+                token=token,
+            )
+            payload = self._routing_payload(response)
         try:
             probabilities = RouteProbabilities.parse(payload)
         except UpperContractError as exc:
@@ -499,6 +520,7 @@ class UpperModels:
         prompt_snapshot: Any,
         *,
         origin: str = "",
+        history: tuple = (),
         timeout_s: float | None = None,
     ) -> GenerationResult:
         """Collect exactly one ``emit_upper_result`` payload."""
@@ -511,7 +533,7 @@ class UpperModels:
         budget = self._timeout_s if timeout_s is None else self.for_turn(timeout_s=timeout_s).timeout_s
         deadline = started + budget
 
-        contexts: list[Any] = [_message("user", input_text)]
+        contexts: list[Any] = [_message(role, text) for role, text in history] + [_message("user", input_text)]
         tools = _toolset((EMIT_TOOL_SPEC,))
         collected: UpperResult | None = None
         rounds = 0
@@ -606,6 +628,29 @@ class UpperModels:
             rounds=rounds,
         )
 
+    async def execution_reply(self, input_text, report, steps, prompt_snapshot, *, origin="", history=(), timeout_s=None):
+        """The brain writes public wording from verified execution facts; no tools."""
+        provider, _ = self._resolve_provider(origin)
+        budget = self._timeout_s if timeout_s is None else timeout_s
+        response = await self._call(provider_id=provider, token=self.fence,
+            deadline=self._clock()+budget, tools=None,
+            system_prompt=prompt_snapshot.planning_prompt + "\n现在只写一条给用户的自然语言执行反馈，不要输出 JSON 或调用工具。"
+                "根据 execution_report 区分步骤完成、全部完成、拒绝、失败和结果未确认。"
+                "只写本次进度，通常一句话，不重述初始计划，不输出恢复草案或例行建议。"
+                "step_completed 只报告该步骤完成；后续步骤缺少完成证据只能说尚未确认，"
+                "不能推断尚未执行，也不要建议重试、补发或改变正在进行的流程。"
+                "下发或接收成功不等于动作完成；只陈述有完成证据的步骤。"
+                "result_scope 为 publication 只证明消息发布；task_success_verified 为 false 时不能声称物体已抓取等场景目标成功。"
+                "按实际任务内容组织措辞，不要使用固定确认句。不要暴露内部 ID、概率、接口、密钥或推理。",
+            contexts=[_message(role, text) for role, text in history] + [_message("user", json.dumps(
+                {"user_request": input_text, "execution_report": report, "steps": steps},ensure_ascii=False))])
+        if self._calls_of(response):
+            _fail(ErrorCode.GENERATION_ERROR, "execution feedback must be plain text")
+        text = getattr(response, "completion_text", None)
+        if not isinstance(text, str) or not text.strip() or len(text) > 4096:
+            _fail(ErrorCode.GENERATION_ERROR, "invalid execution feedback")
+        return text.strip()
+
     # -- shared -----------------------------------------------------------
 
     @staticmethod
@@ -628,11 +673,18 @@ class _UpperModelTurn:
     models: UpperModels
     timeout_s: float
     origin: str
+    history: tuple = ()
+    routing_config: dict | None = None
 
     async def classify(self, *args: Any, **kwargs: Any) -> ClassificationResult:
         return await self.models.classify(*args, **kwargs, timeout_s=self.timeout_s,
-                                          origin=self.origin)
+                                          origin=self.origin, history=self.history,
+                                          routing_config=self.routing_config)
 
     async def generate(self, *args: Any, **kwargs: Any) -> GenerationResult:
         return await self.models.generate(*args, **kwargs, timeout_s=self.timeout_s,
-                                          origin=self.origin)
+                                          origin=self.origin, history=self.history)
+
+    async def execution_reply(self, *args, **kwargs):
+        return await self.models.execution_reply(*args, **kwargs, timeout_s=self.timeout_s,
+                                                 origin=self.origin, history=self.history)

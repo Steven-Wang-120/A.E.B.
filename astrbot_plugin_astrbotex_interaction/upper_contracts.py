@@ -553,7 +553,7 @@ class TrustedUpperInput:
     session_id: str
     user_id: str
     route_ref: str
-    ex_session: str
+    ex_session: str | None
     input_text: str
     input_key: str
     origin: str = ""
@@ -568,8 +568,10 @@ class TrustedUpperInput:
                     "TrustedUpperInput must be issued by framework admission",
                 )
             )
-        for name in ("robot_id", "session_id", "user_id", "route_ref", "ex_session", "input_key"):
+        for name in ("robot_id", "session_id", "user_id", "route_ref", "input_key"):
             _require_wire_id(getattr(self, name), f"$.{name}", ErrorCode.INVALID_RESULT)
+        if self.ex_session is not None:
+            _require_wire_id(self.ex_session, "$.ex_session", ErrorCode.INVALID_RESULT)
         _require_text(
             self.input_text, "$.input_text", ErrorCode.INVALID_RESULT,
             max_len=MAX_PUBLIC_TEXT_CHARS,
@@ -583,7 +585,7 @@ class TrustedUpperInput:
         session_id: str,
         user_id: str,
         route_ref: str,
-        ex_session: str,
+        ex_session: str | None,
         input_text: str,
         input_key: str,
         origin: str = "",

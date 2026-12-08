@@ -37,6 +37,7 @@ from astrbot.core.agent.tool import ToolExecResult, ToolSet
 from astrbot.core.astr_agent_context import AstrAgentContext
 from astrbot.core.platform.astr_message_event import MessageSesion
 
+from .upper_history import public_turn
 from .host_tasks import HostTaskContext, HostTaskOperations, execution_ready, host_message_key, parse_capabilities, task_projection
 from .output_router import PublicOutputRouter
 from .task_coordinator import TaskCoordinator
@@ -331,6 +332,8 @@ class SubmitAstrBotEXProposalTool(FunctionTool[AstrAgentContext]):
     ) -> ToolExecResult:
         if self.plugin is None:
             return "AstrBotEX ZeroMQ transport is not initialized."
+        if not self.plugin._control_operator(context.context.event):
+            return "AstrBotEX control is restricted to operators."
         result = await self.plugin.request_text(
             "bridge.proposal.submit",
             {
@@ -1468,29 +1471,26 @@ class AstrBotEXInteractionPlugin(star.Star):
         if errors:
             self._upper_unavailable = errors[0]
 
+    def _control_operator(self, event: AstrMessageEvent) -> bool:
+        if isinstance(event, AstrBotEXMessageEvent):
+            return event._adapter is self._adapter
+        return event is not None and event.is_admin()
+
     def _upper_input_draft(self, event: AstrMessageEvent, text: str) -> dict[str, Any]:
         """Build the keyword arguments of ``TrustedUpperInput.issue``.
 
         Identity is read from the Host event and deployment config only: no
         message field, model output or Page body can name the robot, the user
-        or the route. ``ex_session`` is filled only when the event really came
-        from the AstrBotEX adapter, because a Host platform session id is not an
-        EX session and EX refuses the batch on a mismatch.
+        or the route. The chat session identifies a conversation. Only the
+        configured control peer can supply the running decision session.
         """
         source = "platform"
         peer: bytes | None = None
-        # The contract requires a wire id here, and EX compares it against the
-        # session it advertises. A real EX event names its own; anything else
-        # uses the one session this plugin talks to EX on.
-        ex_session = self.session_id
         if isinstance(event, AstrBotEXMessageEvent):
             if event._adapter is not self._adapter:
                 raise UpperUnavailable("untrusted_ex_event")
             source = "ex_voice"
             peer = event._peer
-            ex_session = str(event.get_session_id() or self.session_id)
-        if not _WIRE_ID_RE.match(ex_session or ""):
-            raise UpperUnavailable("invalid_input_identity", "ex_session")
         robot_id = self.upper_settings.robot_id
         if not robot_id:
             raise UpperUnavailable("robot_id_unconfigured")
@@ -1517,7 +1517,7 @@ class AstrBotEXInteractionPlugin(star.Star):
             "session_id": host_session,
             "user_id": sender,
             "route_ref": route_ref,
-            "ex_session": ex_session,
+            "ex_session": None,
             "input_text": text,
             "input_key": input_key,
             "origin": origin,
@@ -1551,8 +1551,11 @@ class AstrBotEXInteractionPlugin(star.Star):
 
     def upper_event(self, record: dict[str, Any]) -> None:
         """Telemetry sink for B05; never a public surface."""
-        if record.get("event") in {"rejected", "control_error", "delivery_not_recorded"}:
-            logger.warning("AstrBotEX upper pipeline: %s", json_dumps(record))
+        if record.get("event") == "generation_error":
+            logger.warning("AstrBotEX upper generation failed (route={}): {}",
+                           record.get("route"), record.get("error"))
+        elif record.get("event") in {"rejected", "control_error", "delivery_not_recorded"}:
+            logger.warning("AstrBotEX upper pipeline: {}", json_dumps(record))
 
     def upper_control_status(self, record: dict[str, Any]) -> None:
         if record.get("event") in {"error", "unavailable", "closed"}:
@@ -1649,11 +1652,13 @@ class AstrBotEXInteractionPlugin(star.Star):
     ) -> Callable[[str], Awaitable[bool]]:
         """Bind the one public exit of this turn to the event that admitted it."""
 
+        owner = self._upper
+
         async def send_public(text: str) -> bool:
             body = str(text or "").strip()
             if not body:
                 return False
-            if not self._upper_active or self._upper is None:
+            if not self._upper_active or self._upper is not owner:
                 return False  # Reloaded or torn down: a stale plan never speaks.
             if source == "ex_voice":
                 return await self._upper_send_ex_reply(body, event)
@@ -1823,6 +1828,8 @@ class AstrBotEXInteractionPlugin(star.Star):
 
     async def _host_task_context(self, event: AstrMessageEvent, capabilities: dict | None = None,
                                  *, operation: str = "create") -> HostTaskContext:
+        if not self._control_operator(event):
+            raise TaskError("unauthorized")
         if not self.task_planning_enabled or self.task_coordinator is None or self.task_store is None:
             raise TaskError("task_planning_disabled")
         if operation not in {"create", "update", "cancel", "review", "offer"}:
@@ -1973,10 +1980,18 @@ class AstrBotEXInteractionPlugin(star.Star):
         # ordinary message into the old upper injection path.
         if (self.plugin_config or {}).get("jetmax_enabled") is True:
             return
+        # The device owner can authorize a QQ operator without granting host admin tools.
+        qq_operator = os.environ.get("ASTREX_QQ_MOTION_OPERATOR", "")
+        if not self._control_operator(event) and not (
+            qq_operator
+            and event.get_platform_id() == "napcat"
+            and str(event.get_sender_id()) == qq_operator
+        ):
+            return
         await self._refresh_upper_enabled()
         if not self.upper_ready or self._upper is None:
             return
-        if event.get_extra("upper_handled", False):
+        if event.get_extra("upper_handled", False) or event.get_extra("private_planning", False):
             return
         if _activated_command(event):
             return  # Management and explicit cancel commands keep their priority.
@@ -2017,12 +2032,46 @@ class AstrBotEXInteractionPlugin(star.Star):
             self._upper_live_events.pop(next(iter(self._upper_live_events)), None)
         event.set_extra("upper_handled", True)
         event.set_extra("upper_input_key", input_key)
-        result: Any = None
+        turn = self._upper
         try:
-            result = await self._upper.pipeline.process(
+            peer = event._peer if isinstance(event, AstrBotEXMessageEvent) else None
+            async with public_turn(self.context, event, peer) as history:
+                if self._upper is turn and self._upper_active:
+                    await self._run_public_upper_turn(event, source, trusted, text, turn, history)
+        except Exception as exc:
+            event.set_extra("upper_error", "upper_context_error")
+            logger.warning("Upper conversation unavailable (%s).", type(exc).__name__)
+        finally:
+            self._upper_live_events.pop(input_key, None)
+            event.should_call_llm(False)
+            event.stop_event()
+
+    async def _run_public_upper_turn(self, event, source, trusted, text, turn, history):
+        result: Any = None
+        send = self.upper_public_sender_for(event, source)
+        sent = []
+        first_public = True
+        history_ready = asyncio.Event()
+
+        async def public_sender(body):
+            nonlocal first_public
+            initial = first_public
+            first_public = False
+            delivered = await send(body)
+            if delivered:
+                if initial:
+                    sent.append(body)
+                else:
+                    await history_ready.wait()
+                    await history.append_reply(body)
+            return delivered
+
+        try:
+            result = await turn.pipeline.process(
                 trusted,
-                public_sender=self.upper_public_sender_for(event, source),
+                public_sender=public_sender,
                 peer=None,  # Public text replies retain their own text peer in the sender.
+                **({"history": history.messages} if history.messages else {}),
             )
         except Exception as exc:  # noqa: BLE001 - fail closed, never double-reply
             code = getattr(exc, "code", "upper_process_failed")
@@ -2031,14 +2080,13 @@ class AstrBotEXInteractionPlugin(star.Star):
                 "AstrBotEX upper pipeline failed (%s); the default LLM reply stays suppressed.",
                 code,
             )
-        finally:
-            self._upper_live_events.pop(input_key, None)
         result_field = result.get if isinstance(result, Mapping) else lambda key, default=None: getattr(result, key, default)
         error_code = result_field("error_code", None)
         if error_code:
             event.set_extra("upper_error", error_code)
+        delivery = None
         if result is not None:
-            self._upper_last_delivery = {
+            delivery = self._upper_last_delivery = {
                 "plan_id": result_field("plan_id", "") or None,
                 "route": result_field("route", None),
                 "control_status": result_field("control_status", None),
@@ -2046,8 +2094,12 @@ class AstrBotEXInteractionPlugin(star.Star):
                 "error_code": error_code,
                 "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
             }
-        event.should_call_llm(False)
-        event.stop_event()
+        try:
+            if (not result_field("duplicate", False) and
+                    (sent or result_field("control_status", None) in {"received", "injected"})):
+                await history.append(text, sent)
+        finally:
+            history_ready.set()
 
     @filter.custom_filter(WokenHostTaskFilter)
     @filter.event_message_type(filter.EventMessageType.ALL, priority=100)

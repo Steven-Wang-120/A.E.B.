@@ -315,6 +315,9 @@ class UpperStore:
         store.init_extension_tables(UPPER_SCHEMA)
         store.init_extension_tables("CREATE TABLE IF NOT EXISTS upper_execution_reports "
             "(plan_id TEXT PRIMARY KEY REFERENCES upper_plans(plan_id), result TEXT NOT NULL);")
+        store.init_extension_tables("CREATE TABLE IF NOT EXISTS upper_execution_replies "
+            "(plan_id TEXT NOT NULL REFERENCES upper_plans(plan_id), event_key TEXT NOT NULL, "
+            "status TEXT NOT NULL, text TEXT, PRIMARY KEY(plan_id,event_key));")
         if recover:
             self.recover()
 
@@ -488,6 +491,20 @@ class UpperStore:
                 "SELECT plan_id FROM upper_plans ORDER BY created_at DESC, plan_id DESC "
                 "LIMIT ? OFFSET ?", (limit, offset)).fetchall()
             return [self._plan_projection(row["plan_id"]) for row in rows]
+
+    def claim_execution_reply(self, plan_id, event_key):
+        with self.store.transaction():
+            plan = self._plan_row(plan_id)
+            if not plan or plan["route"] != "speech_and_action":
+                return False
+            cursor = self.db.execute("INSERT OR IGNORE INTO upper_execution_replies VALUES(?,?,?,NULL)",
+                (plan_id, event_key, "claimed"))
+            return cursor.rowcount == 1
+
+    def record_execution_reply(self, plan_id, event_key, status, text=None):
+        with self.store.transaction():
+            self.db.execute("UPDATE upper_execution_replies SET status=?, text=? WHERE plan_id=? AND event_key=?",
+                (status, text, plan_id, event_key))
 
     def save_execution_report(self, plan_id, report):
         with self.store.transaction():

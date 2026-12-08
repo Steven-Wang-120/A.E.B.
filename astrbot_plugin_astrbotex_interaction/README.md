@@ -121,8 +121,17 @@ model into `speech_only` / `action_only` / `speech_and_action`, then a private
 generation model produces a public reply plus ordered execution segments. The
 public reply leaves through the original platform (or, for EX voice input, the
 original `interaction.reply` peer and its TTS chain). Execution segments leave
-only through the `control` channel. Both model calls are non-streaming and use
-the Host provider IDs below; no key is stored by this plugin.
+only through the `control` channel. The brain uses the Host conversation's current
+chat provider. Classification defaults to the existing Host interface; an
+independent OpenAI-compatible LLM can be selected on the management page.
+All calls are non-streaming.
+
+For `speech_and_action`, confirmed step and terminal execution reports return to
+the brain for task-specific natural-language feedback. `action_only` stays silent,
+and `speech_only` sends no controls. Admission and publication receipts do not
+prove physical task success. Feedback is reserved before sending, ordered per
+plan, and never resent after an ambiguous delivery. Language generation runs
+independently of execution polling.
 
 Assembly order is fixed: the three legacy channels and their one `TaskStore` →
 the upper components layered on that store → management API → optional `control`
@@ -144,14 +153,18 @@ input takeover off rather than classifying an input it cannot deliver.
 | `robot_id` | empty | Robot identity for the injected batch |
 | `control_route_ref` | `upper-control` | Route id EX checks against its registered set |
 | `model_timeout_s` | `30` | Per-call budget for classification and generation |
+| `routing_backend` | `host` | Existing Host decision interface, or `openai` for an independent classifier |
+| `routing_url` | empty | OpenAI-compatible API base URL, including its version path, or full `/chat/completions` endpoint |
+| `routing_model` | empty | Independent classifier's model name |
+| `routing_api_key` | empty | Saved in Host plugin config; write-only on the upper-control page |
 
 **Management page.** The integrated B07/B08 page appears as "上位控制" in the
-Host's native plugin pages. Its ten management APIs are available while both
+Host's native plugin pages. Its management APIs are available while both
 feature switches are off, before robot/peer configuration, and while EX is offline.
 Settings, prompts and descriptions persist locally; saving never calls a model
 or sends a control task. The Host repository remains a read-only dependency.
 
-Provider IDs, model timeout, prompt edits and `upper_enabled` apply to the next
+Routing configuration, model timeout, prompt edits and `upper_enabled` apply to the next
 input. Each input freezes its own model settings. Control connection changes
 require reloading the plugin. Text/voice replies use the original text peer;
 executable segments use the independently configured control peer.
@@ -161,10 +174,17 @@ and authenticated Playwright storage. The real mode opens the Dashboard route,
 iframe and bridge. A missing or failed mandatory page stage yields `partial`
 and exits non-zero. See `docs/upper-control-deploy.md` for commands and limits.
 
-**Session binding.** EX compares the injected `ex_session` against the session it
-advertises and refuses a mismatch, so `ASTRBOTEX_SESSION_ID` must be the same on
-both sides. An EX voice event carries its own session; any other input uses the
-plugin's configured one.
+**Independent classifier.** Select the independent LLM, enter its URL/model/Key,
+then use the speed button to test the current form without saving or issuing any
+controls. It measures a real classification request and validates the three
+probabilities. A blank Key input keeps the saved Key; the explicit clear option
+removes it. Keys never enter plan snapshots or the page's settings responses.
+Saving takes effect on the next input. Each input keeps a frozen routing config.
+
+**Session binding.** Conversation identity and the EX execution session are
+separate. When the incoming event has no execution session, the pipeline refreshes
+capabilities from its configured control peer before freezing the batch. EX still
+refuses a stale execution session; the wire batch always requires a valid one.
 
 **Takeover rules.** Only already-woken text messages are considered. Registered
 commands (`/ex_task`, `/ex_status`, …) keep their priority and are never

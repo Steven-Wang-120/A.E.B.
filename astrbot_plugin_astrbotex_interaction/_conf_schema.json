@@ -51,7 +51,7 @@
     "description": "模型调用超时（秒）",
     "type": "float",
     "default": 30.0,
-    "hint": "意图分类与内容生成均使用 AstrBot 当前会话配置的 LLM；每个阶段的时间预算，范围 1..600。"
+    "hint": "副脑意图分类与大脑回复编排的每阶段时间预算，范围 1..600 秒。"
   },
   "jetmax_enabled": {
     "type": "bool",
@@ -77,5 +77,30 @@
     "type": "string",
     "default": "",
     "description": "该连接唯一正式 JetMax route"
+  },
+  "routing_backend": {
+    "type": "string",
+    "default": "host",
+    "options": [
+      "host",
+      "openai"
+    ],
+    "description": "副脑接口：原 AstrBot 决策接口或独立 LLM"
+  },
+  "routing_url": {
+    "type": "string",
+    "default": "",
+    "description": "独立副脑 LLM 的 OpenAI 兼容 Base URL"
+  },
+  "routing_model": {
+    "type": "string",
+    "default": "",
+    "description": "独立副脑 LLM 模型名"
+  },
+  "routing_api_key": {
+    "type": "string",
+    "default": "",
+    "obvious_hint": true,
+    "description": "独立副脑 API Key（插件页只写入，不回显）"
   }
 }

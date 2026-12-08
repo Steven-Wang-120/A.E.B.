@@ -1,0 +1,166 @@
+import asyncio
+import json
+from types import SimpleNamespace
+import unittest
+from unittest.mock import AsyncMock
+
+from astrbot_plugin_astrbotex_interaction.tests.test_upper_models import FakeHost, response, snapshot
+from astrbot_plugin_astrbotex_interaction.tests.test_upper_pipeline import (
+    PipelineTests, FakeModels, SpyControl, SpyPublicSender, BOTH, ACTION, trusted)
+from astrbot_plugin_astrbotex_interaction.upper_models import UpperModels
+
+
+class ExecutionReplyModelTests(unittest.IsolatedAsyncioTestCase):
+    async def test_completion_reply_comes_from_brain_without_execution_tools(self):
+        host=FakeHost([response(text='杯子已经放回桌面了。')]);models=UpperModels(host)
+        reply=await models.for_turn(origin='original-room').execution_reply('把杯子放回去',
+            {'phase':'completed','completed_steps':['step1']},['放回杯子'],snapshot())
+        self.assertEqual(reply,'杯子已经放回桌面了。')
+        call=host.calls[0]
+        self.assertIsNone(call['tools'])
+        self.assertFalse(call['stream'])
+        self.assertEqual(host.current_calls,['original-room'])
+
+
+class ExecutionDeliveryTests(PipelineTests):
+    async def test_terminal_feedback_is_generated_once_and_reserved_before_send(self):
+        models=FakeModels(probabilities=BOTH)
+        models.execution_reply=AsyncMock(return_value='红杯子已经放到指定位置。')
+        control=SpyControl()
+        async def execution(batch):return {'phase':'completed','steps':[]}
+        control.execution_snapshot=execution
+        sender=SpyPublicSender()
+        pipeline=self.pipeline(models,control=control)
+        result=await pipeline.process(trusted(),public_sender=sender)
+        await asyncio.gather(*tuple(pipeline._observers))
+        self.assertEqual(sender.calls,['收到，我来处理。','红杯子已经放到指定位置。'])
+        self.assertEqual(models.execution_reply.await_count,1)
+        plan=self.upper.get_plan(result['plan_id'])
+        await pipeline._watch_plan(plan,'group:1','injected',None,models=models,
+            public_sender=sender,input_text='把红杯子拿过来',prompt_snapshot={})
+        self.assertEqual(len(sender.calls),2)
+        self.assertEqual(plan['execution_report']['phase'],'completed')
+
+    async def test_action_only_never_gets_a_fixed_or_generated_notice(self):
+        models=FakeModels(probabilities=ACTION,public_text=None)
+        models.execution_reply=AsyncMock(return_value='不应发送')
+        control=SpyControl()
+        async def execution(batch):return {'phase':'completed','steps':[]}
+        control.execution_snapshot=execution
+        sender=SpyPublicSender();pipeline=self.pipeline(models,control=control)
+        await pipeline.process(trusted(),public_sender=sender)
+        await asyncio.gather(*tuple(pipeline._observers))
+        self.assertEqual(sender.calls,[])
+        models.execution_reply.assert_not_awaited()
+
+    async def test_unknown_send_is_not_retried(self):
+        models=FakeModels(probabilities=BOTH)
+        models.execution_reply=AsyncMock(return_value='大脑回复')
+        sender=SpyPublicSender(fail=True)
+        pipeline=self.pipeline(models)
+        result=await pipeline.process(trusted(),public_sender=sender)
+        plan=self.upper.get_plan(result['plan_id'])
+        for _ in range(2):
+            await pipeline._speak_execution(plan,'terminal',{'phase':'unknown'},[],models,sender,'任务',{})
+        self.assertEqual(models.execution_reply.await_count,1)
+        row=self.store.db.execute('SELECT status FROM upper_execution_replies').fetchone()
+        self.assertEqual(row[0],'delivery_unknown')
+
+
+    async def test_multi_action_completion_and_slow_brain_do_not_block_polling(self):
+        models = FakeModels(probabilities=BOTH)
+        speaking = asyncio.Event()
+        release = asyncio.Event()
+        terminal_polled = asyncio.Event()
+        reports = []
+        async def reply(text, report, steps, snapshot):
+            reports.append(report)
+            speaking.set()
+            await release.wait()
+            return "这一步已经执行完成。"
+        models.execution_reply = reply
+        control = SpyControl()
+        calls = 0
+        async def execution(batch):
+            nonlocal calls
+            calls += 1
+            ids = [s["segment_id"] for s in batch["payload"]["segments"]]
+            if calls == 1:
+                return {"phase":"running", "steps":[{"segment_id":ids[0],
+                    "action_index":0,"action_count":2,"state":"succeeded","completed_ns":1}]}
+            if calls == 2:
+                self.assertEqual(reports, [], "first primitive must not announce segment completion")
+                return {"phase":"running", "steps":[{"segment_id":ids[0],
+                    "action_index":1,"action_count":2,"state":"succeeded","completed_ns":2}]}
+            self.assertTrue(speaking.is_set())
+            self.assertFalse(release.is_set(), "polling must continue while brain is blocked")
+            terminal_polled.set()
+            return {"phase":"completed", "steps":[{"segment_id":ids[1],
+                "action_index":0,"action_count":1,"state":"succeeded","completed_ns":3}]}
+        control.execution_snapshot = execution
+        sender = SpyPublicSender()
+        pipeline = self.pipeline(models, control=control)
+        result = await pipeline.process(trusted(), public_sender=sender)
+        try:
+            await asyncio.wait_for(terminal_polled.wait(), 4)
+            self.assertEqual(self.upper.get_plan(result['plan_id'])['execution_report']['phase'], 'completed')
+        finally:
+            release.set()
+            await asyncio.wait_for(asyncio.gather(*tuple(pipeline._observers)), 4)
+        self.assertEqual([r['phase'] for r in reports], ['step_completed', 'completed'])
+        self.assertEqual(len(sender.calls), 3)
+
+
+    async def test_close_cancels_blocked_brain_and_all_queued_replies(self):
+        models = FakeModels(probabilities=BOTH)
+        entered = asyncio.Event()
+        canceled = asyncio.Event()
+        async def reply(*args):
+            entered.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                canceled.set()
+        models.execution_reply = reply
+        sender = SpyPublicSender()
+        pipeline = self.pipeline(models)
+        result = await pipeline.process(trusted(), public_sender=sender)
+        plan = self.upper.get_plan(result['plan_id'])
+        pipeline._queue_execution_reply(plan, 'step:one', {'phase': 'step_completed'}, [],
+                                        models, sender, '任务', {})
+        pipeline._queue_execution_reply(plan, 'terminal', {'phase': 'completed'}, [],
+                                        models, sender, '任务', {})
+        jobs = tuple(pipeline._observers)
+        await asyncio.wait_for(entered.wait(), 1)
+        await asyncio.wait_for(pipeline.close(), 1)
+        self.assertTrue(canceled.is_set())
+        self.assertTrue(all(job.done() for job in jobs))
+        self.assertEqual(pipeline._reply_tails, {})
+        self.assertEqual(sender.calls, ['收到，我来处理。'])
+
+    async def test_reload_during_feedback_generation_does_not_send_old_reply(self):
+        models = FakeModels(probabilities=BOTH)
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        async def reply(*args):
+            entered.set()
+            await release.wait()
+            return '旧组件不应发送'
+        models.execution_reply = reply
+        alive = True
+        sender = SpyPublicSender()
+        pipeline = self.pipeline(models, alive=lambda: alive)
+        result = await pipeline.process(trusted(), public_sender=sender)
+        plan = self.upper.get_plan(result['plan_id'])
+        job = asyncio.create_task(pipeline._speak_execution(plan, 'terminal',
+            {'phase': 'completed'}, [], models, sender, '任务', {}))
+        await asyncio.wait_for(entered.wait(), 1)
+        alive = False
+        release.set()
+        await asyncio.wait_for(job, 1)
+        self.assertEqual(sender.calls, ['收到，我来处理。'])
+        row = self.store.db.execute('SELECT status FROM upper_execution_replies').fetchone()
+        self.assertEqual(row[0], 'stale')
+
+
+if __name__=='__main__':unittest.main()
