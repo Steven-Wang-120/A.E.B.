@@ -29,6 +29,15 @@ class FakeHost:
 
 
 class PlanningTests(CoordinatorFixture):
+    async def test_native_tool_role_finishes_private_turn(self):
+        turn = self.turn()
+        tools = PlanningTools(self.coordinator, self.router, turn, self.ex.context)
+        reply = response(["finish_planning_turn"], [{"outcome":"waiting_input"}])
+        reply.role = "tool"
+        await run_planning_turn(FakeHost([reply]), "provider", tools, "private task")
+        self.assertTrue(tools.finished)
+        self.assertEqual(len(self.ex.goals), 0)
+
     async def test_private_goal_plus_emit_and_silent_finish(self):
         turn = self.turn()
         tools = PlanningTools(self.coordinator, self.router, turn, self.ex.context)

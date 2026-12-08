@@ -93,7 +93,8 @@ class TurnSyncTests(CoordinatorFixture):
         await self.coordinator._planning_worker(self.task["task_id"])
         self.coordinator.host = None
         self.assertEqual(host.calls, [])
-        self.assertEqual(self.current()["status"], "waiting_input")
+        self.assertEqual(self.current()["status"], "planning_failed")
+        self.assertFalse(self.current()["active"])
         self.assertEqual(self.current()["error_code"], "turn_sync_failed")
         self.assertEqual(self.public, [])
 

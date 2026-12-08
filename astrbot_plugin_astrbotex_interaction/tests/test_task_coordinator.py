@@ -153,8 +153,10 @@ class CoordinatorTests(CoordinatorFixture):
                 await self.coordinator.feedback("r1", "route-s1", fact)
             self.assertEqual(self.current()["active_step"], i + 1)
         turn = self.turn()
+        self.store.mutate(self.task["task_id"], lambda task: task.update(error_code="feedback_sync_required"))
         self.coordinator.finish(turn, "completed")
         self.assertFalse(self.current()["active"])
+        self.assertIsNone(self.current()["error_code"])
         self.assertEqual(len(self.ex.goals), 3)
 
     async def test_P02_failure_replans_suffix_without_first_replay(self):
@@ -269,7 +271,8 @@ class CoordinatorTests(CoordinatorFixture):
         self.coordinator.host = TimedOutHost()
         self.coordinator.max_failures = 1
         await self.coordinator._planning_worker(self.task["task_id"])
-        self.assertEqual(self.current()["status"], "waiting_input")
+        self.assertEqual(self.current()["status"], "planning_failed")
+        self.assertFalse(self.current()["active"])
         self.assertEqual(self.current()["error_code"], "provider_timeout")
         self.assertEqual(self.public, [])
         self.assertEqual(len(self.ex.goals), 0)

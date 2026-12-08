@@ -56,6 +56,7 @@ class TaskStore:
                 for row in self.db.execute("SELECT data FROM tasks WHERE active=1").fetchall():
                     task = json.loads(row["data"])
                     task["status"] = "resume_review"
+                    task["restart_review_required"] = True
                     task["generation"] += 1
                     task["turn_id"] = None
                     task["needs_planning"] = False
@@ -226,6 +227,7 @@ class TaskStore:
             task = {**payload, "task_id": task_id, "active": True, "status": "planning",
                     "plan_revision": 0, "steps": [], "active_step": 0,
                     "current_goal": None, "goal_revision": revision, "ex_session": ex_session,
+                    "created_in_ex_session": ex_session,
                     "provider_id": provider_id,
                     "last_event_seq": 0, "generation": 0, "turn_id": None,
                     "public_message_id": None, "needs_planning": True,
@@ -253,6 +255,34 @@ class TaskStore:
             result = fn(task)
             self._put(task)
             return result
+
+    def resume_expired(self, task_id, goal_id, generation, state, apply_state, *, limit=3):
+        """Reconcile one expired attempt, unless any later task took this robot."""
+        with self.transaction():
+            task = self.get(task_id)
+            latest = self.db.execute(
+                "SELECT task_id FROM tasks WHERE robot_id=? ORDER BY rowid DESC LIMIT 1",
+                (task["robot_id"],)).fetchone()
+            goal = task.get("reviewed_goal")
+            if (task["active"] or task["status"] != "expired" or task["generation"] != generation
+                    or not goal or goal["payload"]["goal_id"] != goal_id or latest[0] != task_id
+                    or task.get("restart_review_required")
+                    or task.get("cancel_requested") or task.get("recovery_attempts", 0) >= limit
+                    or task["ex_session"] != state["ex_session"]
+                    or state["revision"] < (goal["revision"] or task["goal_revision"])):
+                return False
+            original_step = task["active_step"]
+            task.update(current_goal=goal, active=True, status="executing", needs_planning=False)
+            apply_state(task, state)
+            if task["current_goal"] is not None or not task["needs_planning"]:
+                return False  # An ACK, missing fact, or an unsafe state is insufficient.
+            task["goal_revision"] = state["revision"]
+            task["generation"] += 1
+            task["recovery_attempts"] = task.get("recovery_attempts", 0) + 1
+            task["last_failure"].update(stop_confirmed=True,
+                completion_confirmed=task["active_step"] > original_step)
+            self._put(task)
+            return True
 
     def check_turn(self, turn: PlanningTurn, task: dict | None = None) -> None:
         task = task or self.get(turn.task_id)
@@ -335,7 +365,7 @@ class TaskStore:
                 task["ex_session"], payload["ex_session"], payload["request_id"],
                 payload["goal_id"], goal["revision"])
 
-    def prepare_goal(self, turn: PlanningTurn, payload: dict) -> dict:
+    def prepare_goal(self, turn: PlanningTurn, payload: dict, *, timeout_sec: float = 60.0) -> dict:
         def prepare(task):
             prior = self.request(payload["request_id"], payload)
             if prior:
@@ -348,7 +378,8 @@ class TaskStore:
             if index >= len(task["steps"]) or task["steps"][index]["step_id"] != payload["step_id"]:
                 raise TaskError("not_current_step")
             task["steps"][index]["status"] = "preparing"
-            task["current_goal"] = {"payload": json_value(payload), "phase": "submitting", "revision": None}
+            task["current_goal"] = {"payload": json_value(payload), "phase": "submitting", "revision": None,
+                                    "deadline_at": time.time() + timeout_sec}
             task["status"] = "executing"
             self.db.execute("INSERT INTO requests VALUES(?,?,?,NULL)",
                             (payload["request_id"], task["task_id"], canonical(payload)))
@@ -368,6 +399,9 @@ class TaskStore:
             task["goal_revision"] = result["revision"]
             task["steps"][task["active_step"]]["status"] = "dispatched"
             if result["phase"] == "rejected":
+                task["last_failure"] = {"code":"admission_rejected", "error":result.get("error"),
+                    "goal_id":payload["goal_id"], "step_id":payload["step_id"],
+                    "completion_confirmed":False, "motion_admitted":False}
                 task["steps"][task["active_step"]]["status"] = "failed"
                 task["current_goal"] = None
                 task["needs_planning"] = True
