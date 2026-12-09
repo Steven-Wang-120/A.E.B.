@@ -126,12 +126,14 @@ chat provider. Classification defaults to the existing Host interface; an
 independent OpenAI-compatible LLM can be selected on the management page.
 All calls are non-streaming.
 
-For `speech_and_action`, confirmed step and terminal execution reports return to
-the brain for task-specific natural-language feedback. `action_only` stays silent,
-and `speech_only` sends no controls. Admission and publication receipts do not
-prove physical task success. Feedback is reserved before sending, ordered per
-plan, and never resent after an ambiguous delivery. Language generation runs
-independently of execution polling.
+For `speech_and_action`, the brain writes a brief natural acknowledgement while
+the task is dispatched. Execution stays quiet: intermediate steps never trigger
+public speech. At the end, the brain can choose a natural reply or silence based
+on the request and actual result. `action_only` stays silent, and `speech_only`
+sends no controls. Admission and publication receipts do not prove physical task
+success. The terminal decision is reserved once, including a silent decision,
+and never repeated after ambiguous delivery. Language generation runs separately
+from execution polling.
 
 Assembly order is fixed: the three legacy channels and their one `TaskStore` →
 the upper components layered on that store → management API → optional `control`
@@ -208,8 +210,8 @@ configured backend input boundary. `rejected` is a determinate refusal. Neither
 `received` nor `injected` is execution feedback: `delivery_unknown` means the
 batch may or may not have arrived, and nothing is retried automatically.
 
-Confirmed execution feedback is used for brain-authored progress and terminal
-replies. Handshake and delivery receipts alone still prove delivery only.
+Confirmed execution feedback lets the brain choose an optional final reply.
+Handshake and delivery receipts alone still prove delivery only.
 Automatic suffix sending, error replanning, parameter completion, ROS/low-level
 control and physical task-success judgement remain outside this layer.
 See [LLM replies and classifier configuration](docs/llm-replies-subbrain.md).

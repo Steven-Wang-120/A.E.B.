@@ -22,6 +22,17 @@ class ExecutionReplyModelTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(host.current_calls,['original-room'])
 
 
+    async def test_brain_can_choose_silence_for_normal_completion(self):
+        for text in ('[[SILENT]]', '  [[SILENT]]\n', '', '   '):
+            with self.subTest(text=text):
+                host = FakeHost([response(text=text)])
+                report = {'phase':'completed', 'initial_reply':'好的，我这就去哦。'}
+                reply = await UpperModels(host).execution_reply('去倒杯水', report, [], snapshot())
+                self.assertIsNone(reply)
+                self.assertIn('通常安静结束', host.calls[0]['system_prompt'])
+                self.assertIn('好的，我这就去哦。', repr(host.calls[0]['contexts']))
+                self.assertIsNone(host.calls[0]['tools'])
+
     async def test_feedback_excludes_planning_contracts_and_private_recovery(self):
         host = FakeHost([response(text='第一步已完成，第二步被拒绝，回程尚未确认。')])
         report = {'phase':'rejected', 'reason':'partial_owner_rejection', 'completed_steps':['one'],
@@ -51,7 +62,7 @@ class ExecutionReplyModelTests(unittest.IsolatedAsyncioTestCase):
     async def test_feedback_rejects_planning_markup(self):
         from astrbot_plugin_astrbotex_interaction.upper_models import ModelError
         for text in ('我再下发。<segments><text>移动</text></segments><send_count>1</send_count>',
-                     '<SEND_COUNT>1</SEND_COUNT>', 'emit_upper_result({})'):
+                     '<SEND_COUNT>1</SEND_COUNT>', 'emit_upper_result({})', '[[SILENT]]任务完成。'):
             with self.subTest(text=text):
                 models = UpperModels(FakeHost([response(text=text)]))
                 with self.assertRaises(ModelError):
@@ -103,17 +114,16 @@ class ExecutionDeliveryTests(PipelineTests):
         self.assertEqual(row[0],'delivery_unknown')
 
 
-    async def test_multi_action_completion_and_slow_brain_do_not_block_polling(self):
+    async def test_steps_stay_quiet_and_terminal_report_precedes_optional_reply(self):
         models = FakeModels(probabilities=BOTH)
         speaking = asyncio.Event()
         release = asyncio.Event()
-        terminal_polled = asyncio.Event()
         reports = []
         async def reply(text, report, steps, snapshot):
             reports.append(report)
             speaking.set()
             await release.wait()
-            return "这一步已经执行完成。"
+            return "好了。"
         models.execution_reply = reply
         control = SpyControl()
         calls = 0
@@ -121,16 +131,11 @@ class ExecutionDeliveryTests(PipelineTests):
             nonlocal calls
             calls += 1
             ids = [s["segment_id"] for s in batch["payload"]["segments"]]
-            if calls == 1:
+            self.assertEqual(reports, [], "running steps must not call the reply model")
+            self.assertEqual(sender.calls, ['收到，我来处理。'])
+            if calls <= 2:
                 return {"phase":"running", "steps":[{"segment_id":ids[0],
-                    "action_index":0,"action_count":2,"state":"succeeded","completed_ns":1}]}
-            if calls == 2:
-                self.assertEqual(reports, [], "first primitive must not announce segment completion")
-                return {"phase":"running", "steps":[{"segment_id":ids[0],
-                    "action_index":1,"action_count":2,"state":"succeeded","completed_ns":2}]}
-            self.assertTrue(speaking.is_set())
-            self.assertFalse(release.is_set(), "polling must continue while brain is blocked")
-            terminal_polled.set()
+                    "action_index":calls-1,"action_count":2,"state":"succeeded","completed_ns":calls}]}
             return {"phase":"completed", "steps":[{"segment_id":ids[1],
                 "action_index":0,"action_count":1,"state":"succeeded","completed_ns":3}]}
         control.execution_snapshot = execution
@@ -138,14 +143,51 @@ class ExecutionDeliveryTests(PipelineTests):
         pipeline = self.pipeline(models, control=control)
         result = await pipeline.process(trusted(), public_sender=sender)
         try:
-            await asyncio.wait_for(terminal_polled.wait(), 4)
-            self.assertEqual(self.upper.get_plan(result['plan_id'])['execution_report']['phase'], 'completed')
+            await asyncio.wait_for(speaking.wait(), 4)
+            report = self.upper.get_plan(result['plan_id'])['execution_report']
+            self.assertEqual(report['phase'], 'completed')
+            self.assertEqual(len(report['completed_steps']), 2)
+            self.assertEqual(sender.calls, ['收到，我来处理。'])
         finally:
             release.set()
             await asyncio.wait_for(asyncio.gather(*tuple(pipeline._observers)), 4)
-        self.assertEqual([r['phase'] for r in reports], ['step_completed', 'completed'])
-        self.assertEqual(len(sender.calls), 3)
+        self.assertEqual([r['phase'] for r in reports], ['completed'])
+        self.assertEqual(reports[0]['initial_reply'], '收到，我来处理。')
+        self.assertEqual(sender.calls, ['收到，我来处理。', '好了。'])
 
+    async def test_silent_terminal_decision_is_remembered_without_sending_or_retrying(self):
+        models = FakeModels(probabilities=BOTH)
+        models.execution_reply = AsyncMock(return_value=None)
+        control = SpyControl()
+        async def execution(batch): return {'phase':'completed', 'steps':[]}
+        control.execution_snapshot = execution
+        sender = SpyPublicSender()
+        pipeline = self.pipeline(models, control=control)
+        result = await pipeline.process(trusted(), public_sender=sender)
+        await asyncio.gather(*tuple(pipeline._observers))
+        self.assertEqual(sender.calls, ['收到，我来处理。'])
+        row = self.store.db.execute('SELECT event_key,status,text FROM upper_execution_replies').fetchone()
+        self.assertEqual(tuple(row), ('terminal', 'silent', None))
+        plan = self.upper.get_plan(result['plan_id'])
+        await pipeline._watch_plan(plan, 'group:1', 'injected', None, models=models,
+            public_sender=sender, input_text='把红杯子拿过来', prompt_snapshot={})
+        self.assertEqual(models.execution_reply.await_count, 1)
+        self.assertEqual(sender.calls, ['收到，我来处理。'])
+
+    async def test_intermediate_reply_requests_cannot_speak_or_call_the_brain(self):
+        models = FakeModels(probabilities=BOTH)
+        models.execution_reply = AsyncMock(return_value='不该播报')
+        sender = SpyPublicSender()
+        pipeline = self.pipeline(models)
+        result = await pipeline.process(trusted(), public_sender=sender)
+        plan = self.upper.get_plan(result['plan_id'])
+        pipeline._queue_execution_reply(plan, 'step:one', {'phase':'step_completed'}, [],
+            models, sender, '任务', {})
+        await pipeline._speak_execution(plan, 'step:one', {'phase':'step_completed'}, [],
+            models, sender, '任务', {})
+        models.execution_reply.assert_not_awaited()
+        self.assertEqual(sender.calls, ['收到，我来处理。'])
+        self.assertEqual(self.store.db.execute('SELECT count(*) FROM upper_execution_replies').fetchone()[0], 0)
 
     async def test_close_cancels_blocked_brain_and_all_queued_replies(self):
         models = FakeModels(probabilities=BOTH)

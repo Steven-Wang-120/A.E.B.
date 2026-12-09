@@ -464,7 +464,6 @@ class UpperPipeline:
                   "step_id":None, "goal_id":None, "stop_confirmed":False, "completed_steps":[]}
         if batch:
             report["batch_id"] = batch["batch_id"]
-        announced = set()
         if batch and admission in {"received","injected","delivery_unknown"}:
             loop = asyncio.get_running_loop()
             deadline = loop.time() + 60
@@ -502,15 +501,6 @@ class UpperPipeline:
                                 completed.append(step["segment_id"])
                         report["completed_steps"] = completed
                         report["task_success_verified"] = record.get("task_success_verified") is True
-                        for segment_id in completed:
-                            if segment_id in announced:
-                                continue
-                            if record.get("phase") == "completed" and segment_id == ids[-1]:
-                                continue  # The final brain reply covers the last step.
-                            announced.add(segment_id)
-                            self._queue_execution_reply(plan, "step:"+segment_id,
-                                {**report, "phase":"step_completed", "reason":"step_completed", "step_id":segment_id}, steps,
-                                models, public_sender, input_text, prompt_snapshot)
                     phase = record.get("phase")
                     if phase in {"completed","published"}:
                         report.update(phase=phase, reason="message_published" if phase=="published" else "actions_completed",
@@ -539,9 +529,12 @@ class UpperPipeline:
                 models, public_sender, input_text, prompt_snapshot)
 
     def _queue_execution_reply(self, plan, event_key, report, steps, models, sender, input_text, snapshot):
+        if event_key != "terminal":
+            return  # Intermediate execution evidence never becomes public speech.
         import copy
         previous = self._reply_tails.get(plan["plan_id"])
         frozen_report = copy.deepcopy(report)
+        frozen_report["initial_reply"] = plan.get("public_text")
         async def deliver():
             if previous is not None:
                 await previous
@@ -552,7 +545,7 @@ class UpperPipeline:
         job.add_done_callback(self._observer_done)
 
     async def _speak_execution(self, plan, event_key, report, steps, models, sender, input_text, snapshot):
-        if (plan["route"] != "speech_and_action" or sender is None or models is None
+        if (event_key != "terminal" or plan["route"] != "speech_and_action" or sender is None or models is None
                 or not self._is_alive() or not callable(getattr(models, "execution_reply", None))):
             return
         if not self.store.claim_execution_reply(plan["plan_id"], event_key):
@@ -561,6 +554,9 @@ class UpperPipeline:
             text = await models.execution_reply(input_text, report, steps, snapshot)
             if not self._is_alive():
                 self.store.record_execution_reply(plan["plan_id"], event_key, "stale")
+                return
+            if text is None or (isinstance(text, str) and not text.strip()):
+                self.store.record_execution_reply(plan["plan_id"], event_key, "silent")
                 return
             result = await sender(text)
             self.store.record_execution_reply(plan["plan_id"], event_key,
