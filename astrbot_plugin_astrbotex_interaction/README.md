@@ -208,10 +208,11 @@ configured backend input boundary. `rejected` is a determinate refusal. Neither
 `received` nor `injected` is execution feedback: `delivery_unknown` means the
 batch may or may not have arrived, and nothing is retried automatically.
 
-**Explicitly not implemented in this round:** execution feedback uplink,
-automatic suffix sending, error replanning, parameter completion, ROS/low-level
-control, physical action, task success judgement, and A/C comparison. Handshake
-and delivery receipts prove delivery only.
+Confirmed execution feedback is used for brain-authored progress and terminal
+replies. Handshake and delivery receipts alone still prove delivery only.
+Automatic suffix sending, error replanning, parameter completion, ROS/low-level
+control and physical task-success judgement remain outside this layer.
+See [LLM replies and classifier configuration](docs/llm-replies-subbrain.md).
 
 ## Private task planning (B05/B06, default OFF)
 

@@ -22,6 +22,42 @@ class ExecutionReplyModelTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(host.current_calls,['original-room'])
 
 
+    async def test_feedback_excludes_planning_contracts_and_private_recovery(self):
+        host = FakeHost([response(text='第一步已完成，第二步被拒绝，回程尚未确认。')])
+        report = {'phase':'rejected', 'reason':'partial_owner_rejection', 'completed_steps':['one'],
+                  'recovery_draft':'PRIVATE-RECOVERY: 再下发动作', 'task_success_verified':False}
+        await UpperModels(host).execution_reply('两步执行并告诉我结果', report, [],
+            snapshot(planning='PRIVATE-PLANNING: 必须输出 <segments> 和 <send_count>'))
+        call = host.calls[0]
+        self.assertNotIn('PRIVATE-PLANNING', call['system_prompt'])
+        self.assertNotIn('PRIVATE-RECOVERY', repr(call['contexts']))
+        self.assertIn('不能下发', call['system_prompt'])
+        self.assertIsNone(call['tools'])
+
+    async def test_timeout_feedback_has_only_current_evidence_and_uncertainty_rules(self):
+        host = FakeHost([response(text='尚未收到这两个步骤的完成回报，执行结果未确认。')])
+        report = {'phase':'timed_out', 'completed_steps':[], 'last_feedback':None}
+        await UpperModels(host).for_turn(history=(
+            ('assistant', 'OLD-HISTORY: 两个步骤未执行，立即补发 <segments>'),
+        )).execution_reply('读两次姿态', report, [{'segment_id':'one', 'text':'读姿态', 'status':'STALE-PENDING'}, '再读姿态'], snapshot())
+        call = host.calls[0]
+        self.assertEqual(len(call['contexts']), 1)
+        self.assertNotIn('OLD-HISTORY', repr(call['contexts']))
+        self.assertNotIn('STALE-PENDING', repr(call['contexts']))
+        self.assertIn('读姿态', repr(call['contexts']))
+        self.assertIn('completed_steps 为空不表示未执行', call['system_prompt'])
+        self.assertIn('timed_out 只表示未收到完成回报', call['system_prompt'])
+
+    async def test_feedback_rejects_planning_markup(self):
+        from astrbot_plugin_astrbotex_interaction.upper_models import ModelError
+        for text in ('我再下发。<segments><text>移动</text></segments><send_count>1</send_count>',
+                     '<SEND_COUNT>1</SEND_COUNT>', 'emit_upper_result({})'):
+            with self.subTest(text=text):
+                models = UpperModels(FakeHost([response(text=text)]))
+                with self.assertRaises(ModelError):
+                    await models.execution_reply('运动', {'phase':'rejected'}, [], snapshot())
+
+
 class ExecutionDeliveryTests(PipelineTests):
     async def test_terminal_feedback_is_generated_once_and_reserved_before_send(self):
         models=FakeModels(probabilities=BOTH)
