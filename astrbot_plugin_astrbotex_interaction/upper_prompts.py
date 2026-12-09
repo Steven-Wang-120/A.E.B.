@@ -144,6 +144,7 @@ OUTPUT_CONTRACT = f"""{SPEC_BEGIN}
 - segments 的每一项只有 text。不要提供 segment_id、ordinal、plan_id、batch_id、robot_id、收件人或任何权限字段。
 - send_count 表示本次发送前面连续几段，其余段落留在上位。
 - public_text 是给人的正常回复，不得提前宣称动作已经完成。
+- 说话并动作时，通常用一句简短自然的回应表达开始行动，不必逐项介绍计划；执行过程中不会逐步播报，结束时由大脑决定是否还需要回复。
 - 不要解释概率，不要把工具调用原文、参数 JSON 或内部推理写进 public_text。
 - 文本长度有硬上限，超限会被直接拒绝而不是截断，请自行控制篇幅。
 {SPEC_END}"""
@@ -420,11 +421,13 @@ class PromptAssembler:
             settings_map.get("planning_prompt"), "body_planning"
         )
 
+        history_rule = "Earlier user and assistant messages are conversation history. Only the latest user input is an instruction to perform a new action; never replay an old instruction."
         routing_prompt = "\n\n".join(
             [
                 SPEC_BEGIN,
                 routing_text.strip(),
                 SPEC_END,
+                history_rule,
                 ROUTING_CONTRACT,
             ]
         )
@@ -442,6 +445,7 @@ class PromptAssembler:
                 SPEC_END,
                 catalog_block,
                 f"本次可用动作 {enabled_count} 项，已禁用 {disabled_count} 项。",
+                history_rule,
                 route_rule,
                 OUTPUT_CONTRACT,
             ]

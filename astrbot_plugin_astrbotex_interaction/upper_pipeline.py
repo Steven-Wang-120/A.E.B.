@@ -125,6 +125,7 @@ class UpperPipeline:
         self._on_event = on_event
         self._clock = clock
         self._observers = set()
+        self._reply_tails = {}
 
     # ------------------------------------------------------------------
     def _emit(self, event: str, **detail: Any) -> None:
@@ -215,7 +216,7 @@ class UpperPipeline:
 
     # ------------------------------------------------------------------
     async def process(self, trusted: Any, *, public_sender: Callable[[str], Any] | None = None,
-                      peer: bytes | None = None) -> Any:
+                      peer: bytes | None = None, history: tuple = ()) -> Any:
         """Run one complete upper-control turn.
 
         ``public_sender`` is bound by B10 to the original event's normal reply
@@ -264,8 +265,10 @@ class UpperPipeline:
             models = self.models
             bind_turn = getattr(models, "for_turn", None)
             if callable(bind_turn):
+                freeze_routing = getattr(self.settings, "freeze_routing", None)
+                routing = {"routing_config": freeze_routing(settings_snapshot)} if callable(freeze_routing) else {}
                 models = bind_turn(timeout_s=_field(values_snapshot, "model_timeout_s", None),
-                                   origin=values["origin"])
+                                   origin=values["origin"], **({"history": history} if history else {}), **routing)
         except Exception as exc:  # noqa: BLE001
             self._reject(record["input_key"], generation, "config_invalid")
             self._emit("config_invalid", error=str(exc))
@@ -296,11 +299,14 @@ class UpperPipeline:
                                 error_code="generation_stale")
 
         try:
+            # Classification used the general prompt. Show the generator the
+            # exact route the framework selected, using the same frozen inputs.
+            prompt_snapshot = self.prompts.build(settings_snapshot, catalog_snapshot, route=route)
             generated = await models.generate(
                 values["input_text"], route, prompt_snapshot)
         except Exception as exc:  # noqa: BLE001
             self._reject(record["input_key"], generation, "generation_error")
-            self._emit("generation_error", error=str(exc))
+            self._emit("generation_error", route=route, error=str(exc))
             return self._finish(handled=False, suppress_default=False,
                                 error_code="generation_error")
 
@@ -344,10 +350,6 @@ class UpperPipeline:
             plan, peer=peer, route_ref=values["route_ref"],
             ex_session=values["ex_session"])
 
-        if plan["send_count"] and callable(getattr(self.control, "execution_snapshot", None)):
-            job = asyncio.create_task(self._watch_plan(plan, values["origin"], control_status, control_error))
-            self._observers.add(job)
-            job.add_done_callback(self._observer_done)
         public_sent = False
         public_error = None
         if plan["public_text"]:
@@ -363,6 +365,11 @@ class UpperPipeline:
                     if not public_sent:
                         public_error = emitted.get("reason")
 
+        if plan["send_count"] and callable(getattr(self.control, "execution_snapshot", None)):
+            job = asyncio.create_task(self._watch_plan(plan, values["origin"], control_status, control_error,
+                models=models, public_sender=public_sender, input_text=values["input_text"], prompt_snapshot=prompt_snapshot))
+            self._observers.add(job)
+            job.add_done_callback(self._observer_done)
         error_code = control_error or public_error
         self._emit("dispatched", plan_id=plan_id, route=route,
                    control_status=control_status, public_sent=public_sent,
@@ -393,7 +400,7 @@ class UpperPipeline:
             # No session on the trusted input: ask the peer, then freeze the
             # answer into the batch so a later session change is a refusal.
             try:
-                summary = await self.control.capabilities(target)
+                summary = await self.control.capabilities(target, refresh=True)
             except Exception as exc:  # noqa: BLE001
                 code = getattr(exc, "code", "backend_unsupported")
                 self._emit("control_unavailable", plan_id=plan["plan_id"], error_code=code)
@@ -428,12 +435,28 @@ class UpperPipeline:
             self._emit("execution_report_error", error=type(job.exception()).__name__)
 
     async def close(self):
-        for job in self._observers:
+        jobs = tuple(self._observers)
+        for job in jobs:
             job.cancel()
-        if self._observers:
-            await asyncio.gather(*self._observers, return_exceptions=True)
+        if jobs:
+            await asyncio.gather(*jobs, return_exceptions=True)
+        self._reply_tails.clear()
 
-    async def _watch_plan(self, plan, origin, admission, error):
+    async def _watch_plan(self, plan, origin, admission, error, **kwargs):
+        try:
+            await self._observe_plan(plan, origin, admission, error, **kwargs)
+        finally:
+            # Speech is ordered independently of execution polling. Slow language
+            # generation cannot hide fresh robot feedback or trigger a false timeout.
+            tail = self._reply_tails.get(plan["plan_id"])
+            if tail is not None:
+                try:
+                    await tail
+                finally:
+                    self._reply_tails.pop(plan["plan_id"], None)
+
+    async def _observe_plan(self, plan, origin, admission, error, *, models=None, public_sender=None,
+                            input_text="", prompt_snapshot=None):
         pid = plan["plan_id"]
         batch = self.store.get_plan(pid)["batch"]
         steps = plan["segments"][:plan["send_count"]]
@@ -466,12 +489,27 @@ class UpperPipeline:
                         report.update(step_id=last["segment_id"], goal_id=last.get("goal_id"),
                                       action_index=token[1], last_feedback=last.get("state"))
                         # Earlier segments advanced through the pipeline's completion hook.
-                        report["completed_steps"] = ids[:idx]
+                        completed = ids[:idx]
+                        for step in rows:
+                            # A segment can contain several primitive actions. Only the
+                            # final action's evidence proves that the segment finished.
+                            count = step.get("action_count", 1)
+                            index = step.get("action_index", 0)
+                            if (step.get("state") == "succeeded" and "completed_ns" in step
+                                    and type(count) is int and count > 0 and type(index) is int
+                                    and index == count-1 and step["segment_id"] not in completed):
+                                completed.append(step["segment_id"])
+                        report["completed_steps"] = completed
+                        report["task_success_verified"] = record.get("task_success_verified") is True
                     phase = record.get("phase")
                     if phase in {"completed","published"}:
                         report.update(phase=phase, reason="message_published" if phase=="published" else "actions_completed",
-                                      completed_steps=ids)
+                            task_success_verified=record.get("task_success_verified") is True,
+                            result_scope="publication" if phase=="published" else "action",
+                            completed_steps=report["completed_steps"] if phase=="published" else ids)
                         self.store.save_execution_report(pid,report)
+                        self._queue_execution_reply(plan, "terminal", report, steps,
+                            models, public_sender, input_text, prompt_snapshot)
                         return
                     if phase in {"failed","rejected","unknown","timed_out","canceled","needs_input","bound"}:
                         report.update(phase=phase, reason=record.get("reason") or phase)
@@ -487,6 +525,45 @@ class UpperPipeline:
             except Exception as exc:
                 report["report_error"] = type(exc).__name__
             self.store.save_execution_report(pid,report)
+            self._queue_execution_reply(plan, "terminal", report, steps,
+                models, public_sender, input_text, prompt_snapshot)
+
+    def _queue_execution_reply(self, plan, event_key, report, steps, models, sender, input_text, snapshot):
+        if event_key != "terminal":
+            return  # Intermediate execution evidence never becomes public speech.
+        import copy
+        previous = self._reply_tails.get(plan["plan_id"])
+        frozen_report = copy.deepcopy(report)
+        frozen_report["initial_reply"] = plan.get("public_text")
+        async def deliver():
+            if previous is not None:
+                await previous
+            await self._speak_execution(plan, event_key, frozen_report, steps, models, sender, input_text, snapshot)
+        job = asyncio.create_task(deliver())
+        self._reply_tails[plan["plan_id"]] = job
+        self._observers.add(job)
+        job.add_done_callback(self._observer_done)
+
+    async def _speak_execution(self, plan, event_key, report, steps, models, sender, input_text, snapshot):
+        if (event_key != "terminal" or plan["route"] != "speech_and_action" or sender is None or models is None
+                or not self._is_alive() or not callable(getattr(models, "execution_reply", None))):
+            return
+        if not self.store.claim_execution_reply(plan["plan_id"], event_key):
+            return
+        try:
+            text = await models.execution_reply(input_text, report, steps, snapshot)
+            if not self._is_alive():
+                self.store.record_execution_reply(plan["plan_id"], event_key, "stale")
+                return
+            if text is None or (isinstance(text, str) and not text.strip()):
+                self.store.record_execution_reply(plan["plan_id"], event_key, "silent")
+                return
+            result = await sender(text)
+            self.store.record_execution_reply(plan["plan_id"], event_key,
+                "sent" if result is not False else "delivery_unknown", text)
+        except Exception as exc:
+            self.store.record_execution_reply(plan["plan_id"], event_key, "delivery_unknown")
+            self._emit("execution_reply_failed", error=type(exc).__name__)
 
     def _record_delivery(self, batch_id: str, status: str,
                          *, error_code: str | None = None) -> None:

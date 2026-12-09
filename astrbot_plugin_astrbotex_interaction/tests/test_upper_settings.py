@@ -60,7 +60,7 @@ class DefaultTests(unittest.TestCase):
 
     def test_defaults_match_the_documented_schema(self):
         self.assertEqual(set(settings.DEFAULT_SETTINGS), {
-            "upper_enabled",
+            "routing_backend", "routing_url", "routing_model", "upper_enabled",
             "routing_prompt",
             "planning_prompt",
             "control_enabled",

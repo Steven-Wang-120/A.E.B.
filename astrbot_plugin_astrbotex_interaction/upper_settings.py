@@ -97,6 +97,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "control_peer_id": "",
     "robot_id": "",
     "model_timeout_s": 30.0,
+    "routing_backend": "host",
+    "routing_url": "",
+    "routing_model": "",
 }
 
 #: Changing any of these needs the control channel rebuilt, not just a reload
@@ -112,6 +115,7 @@ NEXT_INPUT_FIELDS = frozenset(
         "routing_prompt",
         "planning_prompt",
         "model_timeout_s",
+        "routing_backend", "routing_url", "routing_model",
     }
 )
 
@@ -200,6 +204,38 @@ def _validate_wire_id(value: Any, name: str) -> str:
     return value
 
 
+def _validate_routing(value: Any, name: str) -> str:
+    if not isinstance(value, str) or len(value) > 8192 or any(c in value for c in "\r\n\x00"):
+        _fail(ErrorCode.INVALID_SETTINGS, f"{name} must be a single line")
+    if name == "routing_backend" and value not in {"host", "openai"}:
+        _fail(ErrorCode.INVALID_SETTINGS, "unsupported routing backend")
+    if name == "routing_url" and value:
+        from urllib.parse import urlsplit
+        try:
+            url = urlsplit(value)
+            valid = url.scheme in {"http", "https"} and url.hostname and not url.username and not url.password and not url.query and not url.fragment
+            _ = url.port
+        except ValueError:
+            valid = False
+        if not valid:
+            _fail(ErrorCode.INVALID_SETTINGS, "routing_url must be an HTTP(S) base URL without credentials, query or fragment")
+    return value
+
+
+def _routing_key_update(current: str, patch: Mapping[str, Any]) -> tuple[str, dict[str, str]]:
+    clear = patch.get("routing_api_key_clear", False)
+    if "routing_api_key_clear" in patch:
+        _validate_bool(clear, "routing_api_key_clear")
+    value = _validate_routing(patch["routing_api_key"], "routing_api_key") if "routing_api_key" in patch else ""
+    if clear and value:
+        _fail(ErrorCode.INVALID_SETTINGS, "cannot replace and clear key together")
+    if clear:
+        return "", {"routing_api_key": ""}
+    if value:
+        return value, {"routing_api_key": value}
+    return current, {}  # Empty input preserves the saved credential.
+
+
 VALIDATORS = {
     "upper_enabled": _validate_bool,
     "control_enabled": _validate_bool,
@@ -210,6 +246,9 @@ VALIDATORS = {
     "control_peer_id": _validate_wire_id,
     "robot_id": _validate_wire_id,
     "model_timeout_s": _validate_timeout,
+    "routing_backend": _validate_routing,
+    "routing_url": _validate_routing,
+    "routing_model": _validate_routing,
 }
 
 
@@ -250,6 +289,30 @@ class SettingsRepository:
         self._fingerprint = ""
         self._settings: dict[str, Any] = dict(DEFAULT_SETTINGS)
 
+    def key_configured(self) -> bool:
+        return bool(self._config.get("routing_api_key", ""))
+
+    def _content_hash(self, settings, key=None):
+        if key is None:
+            key = self._config.get("routing_api_key", "") or ""
+        # Only a digest enters revision bookkeeping; snapshots never carry the key.
+        return canonical_hash({**settings, "routing_key_hash": hashlib.sha256(key.encode()).hexdigest()})
+
+    def freeze_routing(self, snapshot=None, patch=None):
+        with self._lock:
+            current = self.load()
+            if snapshot is not None and snapshot.fingerprint != current.fingerprint:
+                _fail(ErrorCode.REVISION_CONFLICT, "routing config changed while admitting input")
+            values = dict(current.settings)
+            patch = dict(patch or {})
+            for name in ("routing_backend", "routing_url", "routing_model", "model_timeout_s"):
+                if name in patch:
+                    values[name] = VALIDATORS[name](patch[name], name)
+            key, _ = _routing_key_update(self._config.get("routing_api_key", "") or "", patch)
+            return {"backend": values["routing_backend"], "url": values["routing_url"],
+                    "model": values["routing_model"], "api_key": key,
+                    "timeout_s": values["model_timeout_s"]}
+
     # -- reading ----------------------------------------------------------
 
     def _raw(self, name: str) -> Any:
@@ -281,7 +344,7 @@ class SettingsRepository:
         """Recompute from the config object, detecting an external edit."""
         with self._lock:
             settings = self._normalise(self._read_raw())
-            fingerprint = canonical_hash(settings)
+            fingerprint = self._content_hash(settings)
             meta = self._read_meta()
             stored = meta.get("revision")
             if type(stored) is not int or stored < 1:
@@ -355,7 +418,7 @@ class SettingsRepository:
         """
         if not isinstance(data, Mapping):
             _fail(ErrorCode.INVALID_SETTINGS, "settings payload must be an object")
-        unknown = sorted(set(data) - set(DEFAULT_SETTINGS))
+        unknown = sorted(set(data) - set(DEFAULT_SETTINGS) - {"routing_api_key", "routing_api_key_clear"})
         if unknown:
             _fail(ErrorCode.INVALID_SETTINGS, f"unknown setting {unknown[0]!r}")
 
@@ -369,8 +432,10 @@ class SettingsRepository:
                 )
             merged = dict(current.settings)
             for name, value in data.items():
-                merged[name] = VALIDATORS[name](value, name)
-            fingerprint = canonical_hash(merged)
+                if name in DEFAULT_SETTINGS:
+                    merged[name] = VALIDATORS[name](value, name)
+            key, key_patch = _routing_key_update(self._config.get("routing_api_key", "") or "", data)
+            fingerprint = self._content_hash(merged, key)
             scope = self._apply_scope_for(current.settings, merged)
             # The revision only moves when the content moves.
             revision = (
@@ -379,7 +444,7 @@ class SettingsRepository:
                 else current.revision + 1
             )
             self._commit(
-                {name: merged[name] for name in data},
+                {**{name: merged[name] for name in data if name in DEFAULT_SETTINGS}, **key_patch},
                 revision=revision,
                 fingerprint=fingerprint,
             )

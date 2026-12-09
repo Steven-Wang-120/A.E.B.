@@ -76,7 +76,7 @@ class FakeModels:
 
 
 class FakePrompts:
-    def build(self, settings_snapshot, catalog_snapshot):
+    def build(self, settings_snapshot, catalog_snapshot, *, route=None):
         return {"routing_prompt": "r", "planning_prompt": "p",
                 "catalog_version": "c", "prompt_hash": "ph", "settings_hash": "sh"}
 
@@ -97,7 +97,7 @@ class SpyControl:
         self.error_code = error_code
         self.inject_calls: list[dict] = []
 
-    async def capabilities(self, peer):
+    async def capabilities(self, peer, *, refresh=False):
         return {"ex_session": "ex-1", "input_ready": True}
 
     async def inject(self, peer, batch):

@@ -277,8 +277,29 @@
             <div class="field">
               <div class="model-source-label"><span class="model-source-icon"><svg class="icon" aria-hidden="true"><use href="#icon-spark"></use></svg></span><div><strong>跟随 AstrBot</strong><span>当前会话的 LLM</span></div><span class="badge">宿主配置</span></div>
               <p class="hint" id="model-source">
-                意图分类、回复与动作编排均使用 AstrBot 当前会话配置的 LLM。切换模型请在 AstrBot 中设置。
+                大脑负责给人的回复与动作编排，使用 AstrBot 当前会话的 LLM。副脑只判断说话和动作的路由。
               </p>
+            </div>
+            <div class="field">
+              <label class="label" for="field-routing-backend">副脑接口</label>
+              <select id="field-routing-backend" class="input">
+                <option value="host">原决策接口（AstrBot 会话模型）</option>
+                <option value="openai">独立 LLM（OpenAI 兼容接口）</option>
+              </select>
+            </div>
+            <div id="routing-llm-fields" hidden>
+              <div class="field"><label class="label" for="field-routing-url">Base URL</label>
+                <input id="field-routing-url" class="input mono" type="url" placeholder="https://api.example.com/v1" autocomplete="off" />
+                <p class="hint">填写兼容 Chat Completions 的 Base URL，也可填写完整 /chat/completions 地址。</p></div>
+              <div class="field"><label class="label" for="field-routing-model">模型名</label>
+                <input id="field-routing-model" class="input" type="text" autocomplete="off" /></div>
+              <div class="field"><label class="label" for="field-routing-key">API Key</label>
+                <input id="field-routing-key" class="input" type="password" autocomplete="new-password" placeholder="留空保留已保存的 Key" />
+                <p id="routing-key-state" class="hint"></p></div>
+              <div class="field field-inline"><input id="field-routing-key-clear" type="checkbox" />
+                <label for="field-routing-key-clear">清除已保存的 Key</label></div>
+              <button type="button" id="btn-test-routing" class="btn btn-ghost">副脑测速</button>
+              <p id="routing-test-result" class="hint" role="status" aria-live="polite">测速使用当前输入，不保存配置，也不发送机械臂指令。</p>
             </div>
             <div class="field">
               <label class="label" for="field-timeout">模型超时（秒）</label>

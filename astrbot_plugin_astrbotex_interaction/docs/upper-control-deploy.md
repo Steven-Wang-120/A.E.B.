@@ -48,8 +48,11 @@ which is safe but useless.
 
 ## 2. Prepare directories and providers
 
-1. Confirm the Host provider IDs you intend to use exist in the Host UI. This
-   plugin never stores a key.
+1. Confirm the conversation's current chat provider exists in the Host UI. The
+   brain uses that provider. The optional independent classifier stores its own
+   URL/model/Key in the Host plugin configuration. The upper-control page never
+   returns the saved Key; blank input keeps it, and explicit clear removes it.
+   Its speed probe tests the current form without saving or sending controls.
 2. Create the plugin data directory if it does not exist; the plugin resolves it
    through `StarTools.get_data_dir(...)`.
 3. Do **not** pre-create the SQLite file. It is created on first use with WAL.
@@ -70,7 +73,7 @@ new feature.
 
 ## 4. Check the management page and API
 
-The integrated candidate ships B07/B08. Management repositories and all eleven
+The integrated candidate ships B07/B08. Management repositories and all twelve
 API routes are initialized even when `upper_enabled=false`, `control_enabled=false`,
 the robot/peer is not configured, or EX is offline. Saving metadata never starts
 a model or sends a control request. The Host must expose `register_web_api` and
@@ -99,10 +102,11 @@ AEB side (`_conf_schema.json` / plugin config, or the env fallbacks):
 }
 ```
 
-`ASTRBOTEX_SESSION_ID` must match the session EX advertises on the control
-connection. EX refuses a batch whose `ex_session` differs (`session_mismatch`),
-and the refusal is recorded, never retried. `control_route_ref` must be one of
-the route ids EX registers for that connection.
+Before dispatch, AEB refreshes the running EX session from the configured
+trusted control peer and freezes it into the batch. The Host chat session is
+never used as an EX decision session. EX refuses a stale or different
+`ex_session` (`session_mismatch`), and the refusal is recorded, never retried.
+`control_route_ref` must be one of the route ids EX registers for that connection.
 
 EX side: create a connection with `protocol_profile=astrbotex`, `channel=control`,
 endpoint `tcp://<AEB_HOST>:8769`, and `upper_robot_id=<ROBOT_ID>`. The control DEALER identity may differ from the text DEALER identity. Public
@@ -165,9 +169,9 @@ turns the stage into `FAIL` with `new_failures` naming it.
 ## 7. Enable upper control
 
 After control connection changes have been applied by reloading the plugin,
-set `upper_enabled=true`. The enable flag, Provider IDs, prompts and model timeout
-take effect on the next input. Each input freezes its Provider IDs and timeout,
-so changing settings cannot redirect an in-flight generation. Disabling immediately
+set `upper_enabled=true`. The enable flag, classifier connection, prompts and
+model timeout take effect on the next input. Each input freezes its classifier
+configuration, so changing settings cannot redirect an in-flight classification. Disabling immediately
 suppresses late output; the next input refreshes admission. Changing control
 host/port/peer/robot or `control_enabled` still requires a plugin reload. Expected log lines:
 

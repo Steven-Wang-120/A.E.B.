@@ -546,9 +546,8 @@ class UpperCompositionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(fields["user_id"], item.get_sender_id())
         self.assertEqual(fields["route_ref"], "upper-control")
         self.assertEqual(fields["origin"], item.unified_msg_origin)
-        # The contract requires a wire id and EX compares it with the session it
-        # advertises, so a platform input carries this deployment's EX session.
-        self.assertEqual(fields["ex_session"], self.plugin.session_id)
+        # Control admission resolves the peer's live decision session later.
+        self.assertIsNone(fields["ex_session"])
 
     async def test_replayed_host_event_is_processed_once(self) -> None:
         plugin = self.build(config=self.enabled_config())
@@ -697,7 +696,7 @@ class UpperCompositionTests(unittest.IsolatedAsyncioTestCase):
         await plugin.take_over_upper_input(item)
 
         self.assertEqual(len(pipeline.inputs), 1)
-        self.assertEqual(pipeline.inputs[0].ex_session, "session-ex")
+        self.assertIsNone(pipeline.inputs[0].ex_session)
         self.assertIsNone(pipeline.calls[0]["peer"])
         self.assertEqual(len(channel.requests), 1)
         method, payload, kwargs = channel.requests[0]
