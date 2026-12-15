@@ -108,6 +108,28 @@ class ZmqRouterChannelTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response["payload"]["value"], 7)
         self.assertEqual(response_binary, b"binary-payload")
 
+    async def test_periodic_hello_refreshes_presence_without_redirecting_replies(self) -> None:
+        await self.channel.start()
+        self.client.connect(self.endpoint)
+        await self._client_request("system.hello", {})
+        with self.channel.context.socket(zmq.DEALER) as second:
+            second.setsockopt(zmq.LINGER, 0)
+            second.setsockopt(zmq.IDENTITY, b"second")
+            second.connect(self.endpoint)
+            await second.send_json(envelope("text", "request", "system.hello", {}))
+            await asyncio.wait_for(second.recv_json(), 1.0)
+            self.assertEqual(self.channel.default_peer, b"second")
+            self.channel._peer_hello_seen[b"test-ex"] -= 31
+            self.assertEqual(self.channel.online_peers(), (b"second",))
+            reply, _ = await self._client_request("system.hello", {})
+            self.assertTrue(reply["payload"]["ok"])
+            self.assertCountEqual(self.channel.online_peers(), [b"test-ex", b"second"])
+            self.assertEqual(self.channel.default_peer, b"second")
+            self.channel._peer_hello_seen[b"second"] -= 31
+            await self._client_request("system.hello", {})
+            self.assertEqual(self.channel.default_peer, b"test-ex")
+            self.assertEqual(self.channel.online_peers(), (b"test-ex",))
+
     async def test_astrbot_can_request_the_connected_ex_peer(self) -> None:
         await self.channel.start()
         self.client.connect(self.endpoint)

@@ -11,7 +11,11 @@ default and never moves the three legacy endpoints.
 ## Channel layout
 
 AstrBot binds three ROUTER sockets. AstrBotEX must connect one DEALER socket to
-each endpoint and send `system.hello` on every connection.
+each endpoint and send a separate `system.hello` request on startup and every
+5 seconds thereafter. A.E.B acknowledges each request and considers a peer
+offline after 30 seconds without traffic on that channel. Repeated hellos
+leave the active reply route intact. EX logs one ERROR after 30 seconds
+without a valid acknowledgement and one INFO when the handshake recovers.
 
 | Channel | Default endpoint | Purpose |
 |---------|------------------|---------|

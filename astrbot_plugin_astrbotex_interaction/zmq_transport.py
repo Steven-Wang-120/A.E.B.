@@ -15,6 +15,7 @@ from zmq.utils.monitor import recv_monitor_message
 
 PROTOCOL_NAME = "astrbotex-zmq"
 PROTOCOL_VERSION = 1
+PEER_TIMEOUT_SEC = 30.0
 
 
 class ZmqTransportError(RuntimeError):
@@ -120,7 +121,7 @@ class ZmqRouterChannel:
     def peer_count(self) -> int:
         return len(self._peer_last_seen)
 
-    def online_peers(self, *, max_age_sec: float = 30.0) -> tuple[bytes, ...]:
+    def online_peers(self, *, max_age_sec: float = PEER_TIMEOUT_SEC) -> tuple[bytes, ...]:
         now = time.monotonic()
         return tuple(peer for peer, seen in self._peer_hello_seen.items() if now - seen < max_age_sec)
 
@@ -323,12 +324,15 @@ class ZmqRouterChannel:
                 logger.warning("%s dropped invalid envelope: %s", self.name, exc)
                 continue
 
-            self._default_peer = peer
+            now = time.monotonic()
+            hello = envelope["method"] == "system.hello" and envelope["kind"] == "request"
+            # Periodic hellos refresh presence without stealing the active reply route.
+            if (not hello or peer not in self._peer_hello_seen or self._default_peer is None
+                    or now - self._peer_hello_seen.get(self._default_peer, float("-inf")) >= PEER_TIMEOUT_SEC):
+                self._default_peer = peer
             self._peer_last_seen[peer] = time.time()
-            if envelope["method"] == "system.hello" and envelope["kind"] == "request":
-                self._peer_hello_seen[peer] = time.monotonic()
-            elif peer in self._peer_hello_seen:
-                self._peer_hello_seen[peer] = time.monotonic()
+            if hello or peer in self._peer_hello_seen:
+                self._peer_hello_seen[peer] = now
             kind = envelope["kind"]
             if kind == "response":
                 reply_to = envelope.get("reply_to")
