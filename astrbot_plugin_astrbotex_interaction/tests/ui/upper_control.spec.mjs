@@ -163,6 +163,9 @@ const APPLY_SCOPE = {
   routing_prompt: "next_input",
   planning_prompt: "next_input",
   model_timeout_s: "next_input",
+  routing_backend: "next_input",
+  routing_url: "next_input",
+  routing_model: "next_input",
   control_enabled: "reload_required",
   control_bind_host: "reload_required",
   control_port: "reload_required",
@@ -181,6 +184,9 @@ function defaultSettings() {
     control_peer_id: "",
     robot_id: "",
     model_timeout_s: 30,
+    routing_backend: "host",
+    routing_url: "",
+    routing_model: "",
   };
 }
 
@@ -1086,7 +1092,14 @@ fakeTest("Host LLM inheritance and channel saves flag the fields that need a rel
     await page.waitForSelector("#panel-settings:not([hidden])");
     assert.equal(await page.locator("#field-routing-provider, #field-generation-provider").count(), 0);
     assert.match(await page.textContent("#model-source"), /AstrBot/);
-    assert.equal(await page.locator('input[type="password"]').count(), 0);
+    const backend = page.locator("#field-routing-backend");
+    const routingKey = page.locator('#field-routing-key[type="password"]');
+    assert.equal(await backend.inputValue(), "host");
+    assert.equal(await page.locator('input[type="password"]:visible').count(), 0);
+    await backend.selectOption("openai");
+    assert.equal(await routingKey.isVisible(), true);
+    await backend.selectOption("host");
+    assert.equal(await routingKey.isVisible(), false);
 
     await page.fill("#field-port", "8790");
     await page.check("#field-upper-enabled");
@@ -1097,8 +1110,7 @@ fakeTest("Host LLM inheritance and channel saves flag the fields that need a rel
 
     assert.equal(fixture.settings.control_port, 8790);
     const savedSettings = fixture.requests.find((item) => item.endpoint === "upper/settings/save").body.settings;
-    assert.equal(Object.hasOwn(savedSettings, "routing_provider_id"), false);
-    assert.equal(Object.hasOwn(savedSettings, "generation_provider_id"), false);
+    assert.deepEqual(savedSettings, { control_port: 8790, upper_enabled: true });
     assert.equal(fixture.settings.upper_enabled, true);
     assert.equal(await page.locator("#reload-badge").isVisible(), true);
     const note = await page.textContent("#settings-save-state");
