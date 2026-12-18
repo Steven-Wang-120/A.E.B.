@@ -315,6 +315,15 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sender.calls, [])
         self.assertEqual(self.control.inject_calls, [])
 
+    async def test_superseded_generation_is_not_a_user_visible_failure(self):
+        from astrbot_plugin_astrbotex_interaction.upper_models import ModelError
+        models = FakeModels(generate_error=ModelError("generation_stale"))
+        sender = SpyPublicSender()
+        result = await self.run_turn(self.pipeline(models), sender)
+        self.assertEqual(result["error_code"], "generation_stale")
+        self.assertEqual(sender.calls, [])
+        self.assertEqual(self.control.inject_calls, [])
+
     async def test_invalid_probabilities_send_nothing(self):
         pipeline = self.pipeline(FakeModels(probabilities={"speech_only": 0.9,
                                                            "speech_and_action": 0.9,

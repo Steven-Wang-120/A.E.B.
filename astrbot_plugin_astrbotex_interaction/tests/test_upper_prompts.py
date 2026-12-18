@@ -333,7 +333,7 @@ class RouteContractTests(unittest.TestCase):
 
     def test_each_route_gets_its_own_requirement(self):
         for route, expected in (
-            ("speech_only", "segments 必须是空数组"),
+            ("speech_only", "直接给出自然的文字回复"),
             ("action_only", "public_text 必须是 null"),
             ("speech_and_action", "public_text 必须非空"),
         ):
@@ -341,6 +341,17 @@ class RouteContractTests(unittest.TestCase):
                 snapshot = self.assembler.build(settings(), catalog([entry()]), route=route)
                 self.assertIn(expected, snapshot.planning_prompt)
                 self.assertEqual(snapshot.route, route)
+
+    def test_chat_does_not_receive_execution_details_or_private_output_schema(self):
+        config = settings(planning_prompt="用简洁的中文回复")
+        cat = catalog([entry(record(skill="PRIVATE_ACTION"))])
+        for source in (settings(), config):
+            chat = self.assembler.build(source, cat, route="speech_only")
+            for private in ("PRIVATE_ACTION", "emit_upper_result", "send_count"):
+                self.assertNotIn(private, chat.planning_prompt)
+        action = self.assembler.build(config, cat, route="action_only")
+        self.assertIn("用简洁的中文回复", action.planning_prompt)
+        self.assertIn("PRIVATE_ACTION", action.planning_prompt)
 
     def test_an_unknown_route_is_refused(self):
         with self.assertRaises(prompts.PromptError) as raised:

@@ -24,7 +24,7 @@ from astrbot_plugin_astrbotex_interaction.tests.test_upper_e2e import (
 )
 from astrbot_plugin_astrbotex_interaction.tests.test_upper_composition import ex_event
 from astrbot_plugin_astrbotex_interaction.tests.test_upper_models import (
-    FakeHost, probabilities, emit,
+    FakeHost, probabilities, emit, response,
 )
 from astrbot_plugin_astrbotex_interaction.upper_models import UpperModels
 
@@ -183,7 +183,8 @@ class SystemAcceptanceTests(unittest.IsolatedAsyncioTestCase):
                 segments = ["UPPER_EXEC_SENTINEL_"+key+"_0"] if route != "speech_only" else []
                 payload = {"public_text": public if route != "action_only" else None,
                            "segments": [{"text": s} for s in segments], "send_count": len(segments)}
-                host = ContextHost([probabilities(*probs), emit(**payload)])
+                reply = response(text=public) if route == "speech_only" else emit(**payload)
+                host = ContextHost([probabilities(*probs), reply])
                 # Real UpperModels uses the Host public llm_generate contract.
                 models = UpperModels(host, timeout_s=2)
                 self.aeb.components.pipeline.models = models
@@ -207,10 +208,13 @@ class SystemAcceptanceTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(event.is_stopped())
                 self.assertEqual(len(host.calls),2,key)
                 self.assertEqual([c["chat_provider_id"] for c in host.calls],["prov-main","prov-main"])
-                for call in host.calls:
+                for call_index, call in enumerate(host.calls):
                     self.assertFalse(call["stream"])
-                    tools=call.get("func_tool") or call.get("tools")
-                    self.assertIsNotNone(tools)
+                    tools = call.get("func_tool") or call.get("tools")
+                    if call_index == 1 and route == "speech_only":
+                        self.assertIsNone(tools)
+                    else:
+                        self.assertIsNotNone(tools)
                 all_calls.extend([{k:str(v) for k,v in call.items() if k != "contexts"} for call in host.calls])
                 plans=self.aeb.components.store.list_plans(limit=100)
                 detail=next(self.aeb.components.store.get_plan(p["plan_id"]) for p in plans
@@ -327,8 +331,7 @@ class SystemAcceptanceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(frozen,raw(first))
         record("external-skill-frozen-plans",{"before":frozen,"new":second,"old_after":raw(first)})
 
-    async def test_real_model_failures_and_epoch_change_emit_nothing(self):
-        from astrbot_plugin_astrbotex_interaction.tests.test_upper_models import response
+    async def test_rejected_turns_notify_once_but_superseded_calls_stay_silent(self):
         await self.aeb.attach_peer()
         settings=self.aeb.components.settings_repository
         settings.save({"model_timeout_s":1},settings.load().revision)
@@ -354,6 +357,12 @@ class SystemAcceptanceTests(unittest.IsolatedAsyncioTestCase):
             await self.aeb.plugin.take_over_upper_input(event)
             self.assertTrue(event.get_extra("upper_error"),key)
             self.assertFalse(event.call_llm)
+            self.assertEqual(len(public), len(results) + 1, key)
+            self.assertIn("没有下发", str(public[-1]))
+            self.assertNotIn("private prose", str(public[-1]))
+            replay = self.onebot_event(key, key, public)
+            await self.aeb.plugin.take_over_upper_input(replay)
+            self.assertEqual(len(public), len(results) + 1, key)
             results.append({"case":key,"error":event.get_extra("upper_error"),"calls":len(host.calls)})
         entered,release=asyncio.Event(),asyncio.Event()
         class Late(FakeHost):
@@ -371,11 +380,12 @@ class SystemAcceptanceTests(unittest.IsolatedAsyncioTestCase):
         models.invalidate()
         release.set()
         await pending
-        self.assertEqual(public,[])
+        self.assertEqual(event.get_extra("upper_error"), "generation_stale")
+        self.assertEqual(len(public), len(cases))
         self.assertEqual(self.aeb.injects(),[])
         self.assertEqual(self.aeb.components.store.list_plans(),[])
         results.append({"case":"epoch-change","error":event.get_extra("upper_error"),"calls":len(host.calls)})
-        record("model-failures-and-epoch",{"cases":results,"public_calls":0,"control_calls":0,"plans":0})
+        record("model-failures-and-epoch",{"cases":results,"public_calls":len(public),"control_calls":0,"plans":0})
 
     async def test_feature_off_three_reloads_release_control_listener(self):
         import socket

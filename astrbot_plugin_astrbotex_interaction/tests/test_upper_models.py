@@ -218,6 +218,21 @@ class DecisionRejectionTests(unittest.IsolatedAsyncioTestCase):
 
 
 class CallShapeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_routing_quotes_history_without_turning_old_actions_into_live_requests(self):
+        import json
+
+        history = (("user", "开启投影"), ("assistant", "还没有收到完成回执。"))
+        current = '刚才的 "开启投影" 成功了吗？\n只问状态。'
+        models, host = models_for([probabilities(0.98, 0.01, 0.01)])
+        result = await models.classify(current, snapshot(), history=history)
+        self.assertEqual(result.route, "speech_only")
+        (message,) = host.calls[0]["contexts"]
+        content = message["content"] if isinstance(message, dict) else message.content
+        payload = json.loads(content.split("\n", 1)[1])
+        self.assertEqual(payload["history"], [list(pair) for pair in history])
+        self.assertEqual(payload["current_input"], current)
+        self.assertEqual(len(host.calls), 1)
+
     async def test_classify_is_private_and_non_streaming(self):
         models, host = models_for([probabilities(0.8, 0.1, 0.1)])
         await models.classify("你好", snapshot())
@@ -289,6 +304,41 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
 
 
 class GenerationShapeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_plain_chat_uses_one_call_without_action_tools(self):
+        models, host = models_for([response(text="我在，刚才的动作没有完成回执。")])
+        result = await models.generate("刚刚成功了吗", "speech_only", snapshot())
+        self.assertEqual(result.result.public_text, "我在，刚才的动作没有完成回执。")
+        self.assertEqual((result.result.segments, result.result.send_count), ((), 0))
+        self.assertEqual(len(host.calls), 1)
+        self.assertIsNone(host.calls[0]["tools"])
+
+    async def test_chat_cannot_echo_control_payload_or_internal_reasoning(self):
+        for text in ('{"segments":[{"text":"move"}],"send_count":1}', '<think>hidden</think>',
+                     'emit_upper_result({})', '[[SILENT]]', '[[SILENT]]好的',
+                     '{"speech_only":1,"action_only":0,"speech_and_action":0}', ''):
+            with self.subTest(text=text):
+                models, _ = models_for([response(text=text)])
+                with self.assertRaises(ModelError):
+                    await models.generate("现在怎么样", "speech_only", snapshot())
+
+    async def test_each_turn_exposes_only_its_own_public_text_constraint(self):
+        models, host = models_for([
+            emit(public_text=None, segments=[{"text": "暂停播放"}], send_count=1),
+            emit(public_text="正在暂停。", segments=[{"text": "暂停播放"}], send_count=1),
+        ])
+        await models.generate("暂停播放", "action_only", snapshot())
+        await models.generate("暂停播放并回话", "speech_and_action", snapshot())
+
+        def constraints(call):
+            item = next(iter(call["tools"]))
+            params = item["parameters"] if isinstance(item, dict) else item.parameters
+            return params["properties"]
+        first, second = map(constraints, host.calls)
+        self.assertEqual(first["public_text"]["type"], "null")
+        self.assertEqual(second["public_text"]["type"], "string")
+        self.assertEqual(first["send_count"]["minimum"], 1)
+        self.assertEqual(second["segments"]["minItems"], 1)
+
     async def test_speech_only_has_no_segment(self):
         models, _ = models_for(
             [emit(public_text="好的，我在听。", segments=[], send_count=0)]

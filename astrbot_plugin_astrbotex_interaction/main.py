@@ -1551,11 +1551,12 @@ class AstrBotEXInteractionPlugin(star.Star):
 
     def upper_event(self, record: dict[str, Any]) -> None:
         """Telemetry sink for B05; never a public surface."""
-        if record.get("event") == "generation_error":
-            logger.warning("AstrBotEX upper generation failed (route={}): {}",
-                           record.get("route"), record.get("error"))
+        if record.get("event") in {"decision_error", "generation_error"}:
+            logger.warning("AstrBotEX upper event=%s route=%s code=%s field=%s cause=%s",
+                           record["event"], record.get("route"), record.get("error"),
+                           record.get("field"), record.get("cause"))
         elif record.get("event") in {"rejected", "control_error", "delivery_not_recorded"}:
-            logger.warning("AstrBotEX upper pipeline: {}", json_dumps(record))
+            logger.warning("AstrBotEX upper event=%s code=%s", record.get("event"), record.get("error_code"))
 
     def upper_control_status(self, record: dict[str, Any]) -> None:
         if record.get("event") in {"error", "unavailable", "closed"}:
@@ -2056,7 +2057,7 @@ class AstrBotEXInteractionPlugin(star.Star):
         async def public_sender(body):
             nonlocal first_public
             initial = first_public
-            first_public = False
+            first_public = False  # Even an ambiguous send consumes this attempt.
             delivered = await send(body)
             if delivered:
                 if initial:
@@ -2095,6 +2096,28 @@ class AstrBotEXInteractionPlugin(star.Star):
                 "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
             }
         try:
+            # The pipeline already claimed this input. Never run the default agent or
+            # replay a delivery that might have reached its recipient.
+            if (error_code and first_public and not result_field("duplicate", False)
+                    and not result_field("public_sent", False)
+                    and not result_field("public_error", None)
+                    and result_field("control_status", None) in {None, "rejected"}
+                    and self._upper is turn and self._upper_active):
+                notice = {
+                    "generation_error": "这次没能生成有效回复或动作计划，没有下发新动作。",
+                    "decision_error": "这次没能判断你的意思，没有下发新动作。",
+                    "config_invalid": "当前模型或动作配置不可用，没有下发新动作。",
+                    "input_busy": "当前有任务正在处理，本次请求未下发。",
+                    "backend_unsupported": "当前执行模式无法接收这个动作，指令未下发。",
+                    "control_unavailable": "控制通道暂时不可用，本次请求未下发。",
+                    "invalid_result": "这次生成的结果未通过校验，没有下发新动作。",
+                    "route_mismatch": "这次生成的结果与请求类型不符，没有下发新动作。",
+                    "invalid_probabilities": "这次没能识别请求类型，没有下发新动作。",
+                }.get(error_code)
+                if notice:
+                    delivered = await public_sender(notice)
+                    if delivery is not None:
+                        delivery["public_sent"] = delivered
             if (not result_field("duplicate", False) and
                     (sent or result_field("control_status", None) in {"received", "injected"})):
                 await history.append(text, sent)

@@ -13,11 +13,16 @@ class ConfirmationTests(unittest.IsolatedAsyncioTestCase):
         pipe=UpperPipeline(store=store,models=model,prompts=None,settings=None,catalog=None,
             control=control,router=None,robot_id="r",peer_id="p",route_ref="s")
         steps=[{"segment_id":"one"},{"segment_id":"two"}]
-        await pipe._watch_plan({"plan_id":"plan","segments":steps,"send_count":2},"origin","injected",None)
+        await pipe._watch_plan({"plan_id":"plan","route":"action_only","segments":steps,"send_count":2},"origin","injected",None)
         report=store.save_execution_report.call_args.args[1]
         if phase=="published":
             self.assertEqual(report["reason"],"message_published")
-            self.assertEqual(report["completed_steps"],["one","two"])
+            # The legacy transport proves publication, not physical completion.
+            self.assertEqual(report["result_scope"], "publication")
+            self.assertEqual(report["last_feedback"], "published")
+            self.assertEqual(report["step_id"], "two")
+            self.assertEqual(report["completed_steps"], ["one"])
+            self.assertFalse(report["task_success_verified"])
             model.explain_failure.assert_not_awaited()
         else:
             model.explain_failure.assert_awaited_once()

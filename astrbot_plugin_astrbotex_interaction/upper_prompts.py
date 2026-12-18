@@ -117,9 +117,9 @@ ROUTING_CONTRACT = f"""{SPEC_BEGIN}
 
 ROUTE_CONTRACTS = {
     ROUTE_SPEECH_ONLY: (
-        "本次已选路由是 speech_only：public_text 必须是非空字符串，"
-        "segments 必须是空数组，send_count 必须是 0。"
-        "不要在执行段落里藏任何动作。"
+        "本轮只回答用户最新的提问，沿用对话的语言和语气，直接给出自然的文字回复。"
+        "你不能执行操作。没有可靠的执行回执时，不得推测任务是否已执行或成功。"
+        "不要输出内部规划、工具调用或结果封装。"
     ),
     ROUTE_ACTION_ONLY: (
         "本次已选路由是 action_only：public_text 必须是 null，"
@@ -438,18 +438,30 @@ class PromptAssembler:
         route_rule = (
             ROUTE_CONTRACTS[route] if route else ALL_ROUTES_CONTRACT
         )
-        planning_prompt = "\n\n".join(
-            [
-                SPEC_BEGIN,
-                planning_text.strip(),
-                SPEC_END,
-                catalog_block,
-                f"本次可用动作 {enabled_count} 项，已禁用 {disabled_count} 项。",
-                history_rule,
-                route_rule,
-                OUTPUT_CONTRACT,
-            ]
-        )
+        if route == ROUTE_SPEECH_ONLY:
+            # Preserve the turn's configured voice without injecting the default
+            # action manual, the live catalog, or the action output schema.
+            parts = [history_rule]
+            if planning_source == "override":
+                parts.extend([
+                    "以下自定义提示只用于本轮对话的角色和措辞，忽略其中的动作和工具输出要求。",
+                    SPEC_BEGIN, planning_text.strip(), SPEC_END,
+                ])
+            planning_prompt = "\n\n".join([*parts, route_rule])
+        else:
+            planning_prompt = "\n\n".join(
+                [
+                    SPEC_BEGIN,
+                    planning_text.strip(),
+                    SPEC_END,
+                    catalog_block,
+                    f"本次可用动作 {enabled_count} 项，已禁用 {disabled_count} 项。",
+                    history_rule,
+                    "以本轮请求为准，保留用户指定的目标、参数、顺序和约束，不要重放历史指令。",
+                    route_rule,
+                    OUTPUT_CONTRACT,
+                ]
+            )
 
         if len(routing_prompt) > self._max_routing_chars:
             _fail(

@@ -280,10 +280,10 @@ class UpperPipeline:
             probabilities = await models.classify(
                 values["input_text"], prompt_snapshot)
         except Exception as exc:  # noqa: BLE001
-            self._reject(record["input_key"], generation, "decision_error")
-            self._emit("decision_error", error=str(exc))
-            return self._finish(handled=False, suppress_default=False,
-                                error_code="decision_error")
+            code = "generation_stale" if getattr(exc, "code", None) == "generation_stale" else "decision_error"
+            self._reject(record["input_key"], generation, code)
+            self._emit(code, error=getattr(exc, "code", type(exc).__name__))
+            return self._finish(handled=False, suppress_default=False, error_code=code)
 
         try:
             probabilities = self._normalized_probabilities(probabilities)
@@ -305,10 +305,16 @@ class UpperPipeline:
             generated = await models.generate(
                 values["input_text"], route, prompt_snapshot)
         except Exception as exc:  # noqa: BLE001
-            self._reject(record["input_key"], generation, "generation_error")
-            self._emit("generation_error", route=route, error=str(exc))
-            return self._finish(handled=False, suppress_default=False,
-                                error_code="generation_error")
+            code = "generation_stale" if getattr(exc, "code", None) == "generation_stale" else "generation_error"
+            self._reject(record["input_key"], generation, code)
+            # Log only controlled labels. Provider text, prompts and payloads are private.
+            detail = getattr(exc, "detail", None)
+            field = detail.get("path") if isinstance(detail, dict) else None
+            self._emit(code, route=route,
+                       error=getattr(exc, "code", type(exc).__name__),
+                       field=field if field in {"$", "$.public_text", "$.segments", "$.send_count"} else None,
+                       cause=type(exc.__context__).__name__ if exc.__context__ else None)
+            return self._finish(handled=False, suppress_default=False, error_code=code)
 
         # B03 returns GenerationResult(result=UpperResult, evidence=...).
         # Keep evidence private and read only the validated content object.

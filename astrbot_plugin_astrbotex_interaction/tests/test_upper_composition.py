@@ -651,6 +651,43 @@ class UpperCompositionTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(item.is_stopped())
         self.assertEqual(item.get_extra("upper_error"), "decision_error")
 
+    async def test_rejected_turn_notifies_once_without_reinterpreting_or_replaying(self):
+        plugin = self.build(config=self.enabled_config())
+        await self.start()
+        pipeline = self.factory.components[0].pipeline
+        sent = []
+
+        async def send(chain):
+            sent.append(chain.get_plain_text())
+
+        async def invoke(**result):
+            async def process(*args, **kwargs):
+                return result
+            pipeline.process = process
+            item = platform_event("刚刚的请求成功了吗？")
+            item.send = send
+            await plugin.take_over_upper_input(item)
+            self.assertTrue(item.is_stopped())
+
+        await invoke(error_code="generation_error")
+        self.assertEqual(len(sent), 1)
+        self.assertIn("没有下发", sent[0])
+        await invoke(error_code="generation_error", duplicate=True)
+        await invoke(error_code="generation_stale")
+        await invoke(error_code="input_busy", public_sent=True)
+        await invoke(error_code="control_unavailable", control_status="delivery_unknown")
+        self.assertEqual(len(sent), 1)
+        await invoke(error_code="input_busy", control_status="rejected")
+        self.assertEqual(len(sent), 2)
+        self.assertIn("未下发", sent[1])
+        await invoke(error_code="control_unavailable")
+        self.assertEqual(len(sent), 3)
+        self.assertIn("控制通道", sent[2])
+        await invoke(error_code="input_busy", control_status="received")
+        await invoke(error_code="control_unavailable", control_status="injected")
+        await invoke(error_code="input_busy", public_error="delivery_unknown")
+        self.assertEqual(len(sent), 3)
+
     async def test_recorded_error_code_suppresses_default_llm(self) -> None:
         # B05 reports a refused turn through the result, not by raising. The
         # default reply must still stay off: a second interpretation is a

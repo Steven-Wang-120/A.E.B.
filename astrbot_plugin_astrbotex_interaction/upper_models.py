@@ -4,10 +4,10 @@ Classification and generation are private calls with no control side effects:
 
 * :meth:`UpperModels.classify` asks a routing model for three probabilities and
   lets the *framework* pick the route by argmax. The model never decides.
-* :meth:`UpperModels.generate` asks a content model for one
-  ``emit_upper_result`` payload under the frozen prompt snapshot.
+* :meth:`UpperModels.generate` accepts plain text for chat and requires a
+  structured ``emit_upper_result`` payload for actions.
 
-The default classification and brain generation use private Host tool loops.
+The default classifier and action planner use private Host tool calls.
 Classification can instead call an independently configured HTTP LLM. None of
 these calls sends a public message or controls hardware; ``UpperPipeline`` (B05)
 owns those exits. Results carry validated B00 objects and internal evidence.
@@ -20,12 +20,15 @@ a late provider response can never be consumed by a newer plan.
 from __future__ import annotations
 
 import asyncio
+import copy
 import hashlib
 import json
+import re
 import time
 from dataclasses import dataclass
 from typing import Any
 
+from .routing_llm import classification_request, classify_remote
 from .upper_contracts import (
     ROUTE_SET,
     ROUTE_TIE_ORDER,
@@ -120,6 +123,30 @@ EMIT_TOOL_SPEC: dict[str, Any] = {
         },
     },
 }
+
+
+def _result_tool(route: str) -> dict[str, Any]:
+    # A turn has a single frozen route. Do not mutate the schema of another turn.
+    spec = copy.deepcopy(EMIT_TOOL_SPEC)
+    props = spec["parameters"]["properties"]
+    props["segments"]["minItems"] = 1
+    props["send_count"]["minimum"] = 1
+    if route == "action_only":
+        props["public_text"] = {"type": "null", "enum": [None], "description": "必须填 JSON null，不能填文字。"}
+        spec["description"] = "只规划动作。调用一次，public_text 固定为 null，segments 为动作段落，send_count 为本次执行段数。"
+    else:
+        props["public_text"].update(type="string", minLength=1)
+    return spec
+
+
+def _public_answer(text: Any) -> UpperResult:
+    # Never interpret provider prose as a plan or expose a serialized tool call.
+    if not isinstance(text, str) or not text.strip() or "[[SILENT]]" in text:
+        _fail(ErrorCode.GENERATION_NO_RESULT, "empty public answer")
+    if re.search(r'emit_upper_result|submit_route_probabilities|</?\s*(?:segments?|tool_call|think|send_count)\b|'
+                 r'["\'](?:public_text|segments|send_count|tool_calls|speech_only|action_only|speech_and_action)["\']\s*:', text, re.I):
+        _fail(ErrorCode.INVALID_PROVIDER_RESPONSE, "unexpected private output in public answer")
+    return UpperResult.parse({"public_text": text.strip(), "segments": [], "send_count": 0}, "speech_only")
 
 
 def _toolset(specs: tuple[dict[str, Any], ...]):
@@ -450,7 +477,6 @@ class UpperModels:
         budget = self._timeout_s if timeout_s is None else self.for_turn(timeout_s=timeout_s).timeout_s
         deadline = started + budget
         if external:
-            from .routing_llm import classify_remote
             self._check_fence(token)
             try:
                 payload = await asyncio.wait_for(classify_remote(config, input_text, prompt_snapshot.routing_prompt, history, budget), budget)
@@ -458,10 +484,11 @@ class UpperModels:
                 _fail(ErrorCode.GENERATION_TIMEOUT, "routing call timed out")
             self._check_fence(token)
         else:
+            request = classification_request(input_text, history, use_tool=True)
             response = await self._call(
                 provider_id=resolved,
                 system_prompt=prompt_snapshot.routing_prompt,
-                contexts=[_message(role, text) for role, text in history] + [_message("user", input_text)],
+                contexts=[_message("user", request)],
                 tools=_toolset((ROUTING_TOOL_SPEC,)),
                 deadline=deadline,
                 token=token,
@@ -523,7 +550,7 @@ class UpperModels:
         history: tuple = (),
         timeout_s: float | None = None,
     ) -> GenerationResult:
-        """Collect exactly one ``emit_upper_result`` payload."""
+        """Return one validated reply or one private action plan."""
         self._require_input(input_text)
         if route not in ROUTE_SET:
             _fail(ErrorCode.GENERATION_ERROR, f"unknown route {route!r}")
@@ -534,7 +561,8 @@ class UpperModels:
         deadline = started + budget
 
         contexts: list[Any] = [_message(role, text) for role, text in history] + [_message("user", input_text)]
-        tools = _toolset((EMIT_TOOL_SPEC,))
+        speech = route == "speech_only"
+        tools = None if speech else _toolset((_result_tool(route),))
         collected: UpperResult | None = None
         rounds = 0
 
@@ -549,12 +577,20 @@ class UpperModels:
                 token=token,
             )
             calls = self._calls_of(response)
+            if not calls and speech:
+                result = _public_answer(getattr(response, "completion_text", None))
+                return GenerationResult(
+                    result=result,
+                    evidence=self._evidence(resolved, model_id, prompt_snapshot, input_text,
+                                            result, started, rounds),
+                )
             if not calls:
                 # No result yet. Keep the assistant text in context and ask again;
                 # an empty response simply burns a round.
                 text = getattr(response, "completion_text", None)
                 if text:
                     contexts.append(_message("assistant", text))
+                    contexts.append(_message("user", "请仅用 emit_upper_result 提交上一条请求的计划，遵守已选路由。"))
                 continue
 
             for call_id, name, raw in calls:
@@ -670,7 +706,6 @@ class UpperModels:
             return None
         if "[[SILENT]]" in text:
             _fail(ErrorCode.GENERATION_ERROR, "ambiguous execution feedback")
-        import re
         if re.search(r"</?\s*(?:segments?|text|send_count)\b|emit_upper_result", text, re.IGNORECASE):
             _fail(ErrorCode.GENERATION_ERROR, "execution feedback contains planning output")
         return text.strip()

@@ -345,4 +345,4 @@ The campaign is deterministic fake-provider/EX repetition, not real B04
 integration. Historical limitations above are retained; real NapCat, TTS and
 mechanical stop are not established by these offline checks.
 
-LLM selection is managed by AstrBot. Intent classification and content generation both use the LLM selected for the current conversation. AEB has no separate model selector; legacy provider overrides in saved config or environment variables are ignored.
+AstrBot selects the current conversation’s content provider. Intent classification uses that provider by default or the independent classifier configured in upper control. Both classifiers receive the history as context and classify only the current input. Chat replies use plain text without action tools; action plans still require validated structured output.

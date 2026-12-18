@@ -107,7 +107,13 @@ class IndependentRoutingTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(body['model'],'router-model')
                 self.assertFalse(body['stream'])
                 self.assertNotIn('tools',body)
-                self.assertEqual(body['messages'][-2],{'role':'user','content':'上一步'})
+                self.assertEqual([m["role"] for m in body["messages"]], ["system", "user"])
+                request = body["messages"][1]["content"]
+                self.assertNotIn("submit_route_probabilities", request)
+                self.assertEqual(body["response_format"], {"type": "json_object"})
+                self.assertEqual(json.loads(request.split("\n", 1)[1]), {
+                    "history": [["user", "上一步"]], "current_input": "下一步",
+                })
 
     async def test_invalid_probabilities_never_reach_brain(self):
         with MockEndpoint() as endpoint:
