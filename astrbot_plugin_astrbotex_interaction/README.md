@@ -346,3 +346,11 @@ integration. Historical limitations above are retained; real NapCat, TTS and
 mechanical stop are not established by these offline checks.
 
 AstrBot selects the current conversation’s content provider. Intent classification uses that provider by default or the independent classifier configured in upper control. Both classifiers receive the history as context and classify only the current input. Chat replies use plain text without action tools; action plans still require validated structured output.
+
+## 按需读取 EX WorldState
+
+在 EX 的 WorldState 视图里把需要的字段分配给原会话助手。图像需要单独勾选 `image`。A.E.B. 优先复用已启动的 JetMax 或 upper control 连接。只需感知时，可开启 `worldstate_enabled` 并配置 `control_bind_host`、`control_port`、`control_peer_id`、`robot_id` 和 `control_route_ref`。路由必须与 EX 登记的来源一致。独立监听默认关闭。
+
+授权会话可调用 `read_astrbotex_worldstate`。传 `op=list` 查看视图，传 `op=read` 和 `view_id` 读取。可选的 `fields` 将来源键映射到所需字段列表。传 `op=image`、同一视图 ID 和读取返回的完整 `ref` 取回 JPEG。工具逐块校验来源、偏移、长度和 SHA-256。图像失效时重新读视图。工具不会用新图替换旧引用。
+
+外部平台沿用管理员检查。EX 事件需匹配当前适配器和受信对端。工具绑定原事件、发送人和会话，不提供给私有规划请求。只有明确请求图像且模型支持图像时才返回图片。判断数据是否可用时查看来源的 `reason`、`age_ms`、`age_basis` 和字段错误。视图的 `heartbeat_age_ms` 仅表示最近一次汇总发布距今多久。
