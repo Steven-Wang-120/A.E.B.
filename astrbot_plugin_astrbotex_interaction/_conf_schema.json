@@ -17,6 +17,17 @@
     "default": "",
     "hint": "留空表示使用插件内置的编排规范。覆盖内容只作为纯文本保存。"
   },
+  "worldstate_enabled": {
+    "type": "bool",
+    "default": false,
+    "description": "单独启用只读感知通道",
+    "hint": "优先复用已启动的可信 control 或 JetMax 连接。独立启动时使用 control_port、control_peer_id、robot_id 和 control_route_ref。"
+  },
+  "control_route_ref": {
+    "type": "string",
+    "default": "upper-control",
+    "description": "EX 连接登记的上层来源标识"
+  },
   "control_enabled": {
     "description": "启用独立 control 通道",
     "type": "bool",
