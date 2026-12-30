@@ -1172,6 +1172,12 @@ class AstrBotEXInteractionPlugin(star.Star):
         self._activate_upper_input()
         await self._start_jetmax()
         await self._start_ros_lifecycle()
+        if (self.plugin_config or {}).get("duplex_enabled") is True:
+            try:
+                from .duplex.runtime import start
+                self.duplex = await start(self)
+            except Exception as exc:
+                logger.error("Duplex listener unavailable (%s)", type(exc).__name__)
         logger.info(
             "AstrBotEX ZeroMQ channels started: text=%s, audio=%s, vision=%s",
             self.text_port,
@@ -1229,6 +1235,22 @@ class AstrBotEXInteractionPlugin(star.Star):
         if self._jetmax_journal is not None:
             self._jetmax_journal.close()
             self._jetmax_journal = None
+
+    def duplex_event(self, message_id):
+        """Build only from trusted local bindings. Never enqueue as another chat."""
+        if self._adapter is None or not self.task_peer_id or not self.task_robot_id:
+            raise TaskError("duplex_binding_required")
+        message = AstrBotMessage()
+        message.self_id = "astrbotex"
+        message.sender = MessageMember(user_id="astrbotex_duplex", nickname="EX Duplex")
+        message.type = MessageType.FRIEND_MESSAGE
+        message.session_id = "duplex_default"
+        message.message_id = message_id
+        message.message = []
+        message.message_str = ""
+        message.raw_message = {}
+        return AstrBotEXMessageEvent("", message, self._adapter.meta(), message.session_id,
+                                      self._adapter, self.task_peer_id.encode(), {"source": "duplex"})
 
     def register_duplex_reader(self, name, description, handler):
         """Register a trusted read-only plugin handler. Returns its unregister callback."""
@@ -2890,6 +2912,9 @@ class AstrBotEXInteractionPlugin(star.Star):
     async def terminate(self) -> None:
         # 1. Stop new input first: a stale generation can never send afterwards.
         self._closing = True
+        if getattr(self, "duplex", None) is not None:
+            await self.duplex.close()
+            self.duplex = None
         await self._close_jetmax()
         if self._ros_lifecycle is not None:
             await self._ros_lifecycle.close()

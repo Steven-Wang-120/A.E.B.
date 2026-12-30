@@ -1,0 +1,21 @@
+"""Disabled by default. One active session per deployment."""
+from . import doubao  # register the built-in adapter
+from .host import Host
+from .provider import create
+from .session import Session
+from .tasks import Tasks
+from .transport import Listener
+
+
+async def start(plugin):
+    config = plugin.plugin_config
+
+    def factory(send):
+        tasks = Tasks(plugin, send) if config.get("duplex_tasks") is True else None
+        return Session(create(config), Host(plugin, send, tasks), send)
+
+    listener = Listener(factory)
+    host = config.get("duplex_bind_host", "127.0.0.1")
+    port = int(config.get("duplex_port", 8775))
+    await listener.start(f"tcp://{host}:{port}")
+    return listener
