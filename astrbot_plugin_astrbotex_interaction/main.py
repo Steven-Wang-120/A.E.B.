@@ -968,6 +968,8 @@ class AstrBotEXInteractionPlugin(star.Star):
     def __init__(self, context: star.Context, config: Any | None = None) -> None:
         super().__init__(context)
         self.plugin_config = config
+        self.duplex = None
+        self.duplex_readers = {}
         self.zmq_bind_host = os.environ.get(
             "ASTRBOTEX_ZMQ_BIND_HOST", DEFAULT_ZMQ_BIND_HOST
         )
@@ -1227,6 +1229,11 @@ class AstrBotEXInteractionPlugin(star.Star):
         if self._jetmax_journal is not None:
             self._jetmax_journal.close()
             self._jetmax_journal = None
+
+    def register_duplex_reader(self, name, description, handler):
+        """Register a trusted read-only plugin handler. Returns its unregister callback."""
+        from .duplex.host import add_reader
+        return add_reader(self.duplex_readers, name, description, handler)
 
     async def _start_ros_lifecycle(self) -> None:
         if os.environ.get("AEB_ROS2_BRIDGE_ENABLED", "0") != "1":
