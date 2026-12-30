@@ -14,6 +14,7 @@ class Session:
         self.jobs = set()
         self.failed = self.closing = False
         self.turn = 0
+        self.playout = None
 
     def _spawn(self, coro):
         task = asyncio.create_task(coro)
@@ -21,9 +22,10 @@ class Session:
 
         def finished(job):
             self.jobs.discard(job)
-            if not self.closing and not job.cancelled() and job.exception():
+            if not job.cancelled() and job.exception() and not self.closing:
                 self.failed = True
         task.add_done_callback(finished)
+        return task
 
     async def start(self):
         instructions, tools = await self.host.prepare()
@@ -62,6 +64,9 @@ class Session:
     async def _cut(self):
         self.turn += 1
         self.host.invalidate()
+        if self.playout:
+            self.playout.cancel()
+            self.playout = None
         if self.response:
             self.blocked.append(self.response)
         self.user = self.answer = self.response = ""
@@ -81,6 +86,21 @@ class Session:
         if results and turn == self.turn:
             await self.provider.results(results)
 
+    async def _play(self, stream, frames):
+        # A cloud burst must not fill the hardware queue or delay speech events.
+        loop = asyncio.get_running_loop()
+        due = loop.time()
+        while True:
+            pcm = await frames.get()
+            if pcm is None:
+                await self.send("finish", stream=stream)
+                return
+            await asyncio.sleep(max(0, due - loop.time() - .10))
+            if stream != self.stream or not self.playing:
+                return
+            await self.send("output", pcm, stream=stream)
+            due = max(due, loop.time()) + len(pcm) / 48000
+
     async def _pump(self):
         while True:
             event = await self.provider.next()
@@ -99,13 +119,16 @@ class Session:
                 self.stream += 1
                 self.response = rid
                 self.playing, self.finished, self.played = True, False, False
-            elif rid and self.response and rid != self.response:
+                self.frames = asyncio.Queue(750)
+                self.playout = self._spawn(self._play(self.stream, self.frames))
+            elif kind in ("audio", "end", "answer") and rid and self.response and rid != self.response:
                 continue
             elif kind == "audio" and self.playing and not self.finished:
-                await self.send("output", value, stream=self.stream)
-            elif kind == "end" and self.playing:
+                for offset in range(0, len(value), 960):
+                    self.frames.put_nowait(value[offset:offset + 960])
+            elif kind == "end" and self.playing and not self.finished:
                 self.finished = True
-                await self.send("finish", stream=self.stream)
+                self.frames.put_nowait(None)
             elif kind == "answer":
                 self.answer = value[:8192]
                 await self.send("transcript", role="assistant", text=self.answer)

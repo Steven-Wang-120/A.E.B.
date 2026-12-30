@@ -52,20 +52,21 @@ class Tasks:
                 "step": task["active_step"], "seq": task["last_event_seq"], "verified": verified}
 
     async def watch(self):
-        while True:
-            if not self.authority:
-                try:
-                    self.authority = self.plugin._task_authority(self.plugin.duplex_event(uuid.uuid4().hex))
-                except TaskError:
-                    await asyncio.sleep(1)
-                    continue
-            state = self.snapshot()
-            if state != self.latest:
-                self.latest = state
-                self.changed.set()
-                self.changed = asyncio.Event()
-                await self.send("task", **state)
-            await asyncio.sleep(.25)
+        while not self.authority:
+            try:
+                self.authority = self.plugin._task_authority(self.plugin.duplex_event(uuid.uuid4().hex))
+            except TaskError:
+                await asyncio.sleep(1)
+        with self.plugin.task_store.changes() as committed:
+            while True:
+                committed.clear()
+                state = self.snapshot()
+                if state != self.latest:
+                    self.latest = state
+                    self.changed.set()
+                    self.changed = asyncio.Event()
+                    await self.send("task", **state)
+                await committed.wait()
 
     async def invoke(self, name, args):
         if name == "task_status":

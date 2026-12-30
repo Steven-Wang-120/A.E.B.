@@ -15,6 +15,29 @@ def test_registry():
         create({"duplex_provider": "unknown"})
 
 
+def test_burst_can_be_interrupted_while_queue_is_full_of_future_audio():
+    async def run():
+        events = asyncio.Queue()
+        host, provider, send = AsyncMock(), AsyncMock(), AsyncMock()
+        host.invalidate = Mock()
+        host.prepare.return_value = ("", [])
+        provider.next = events.get
+        session = Session(provider, host, send)
+        await session.start()
+        events.put_nowait(Event("start", response="burst"))
+        events.put_nowait(Event("audio", bytes(96000), "burst"))
+        events.put_nowait(Event("end", response="burst"))
+        await asyncio.sleep(.04)
+        await session.receive({"type": "interrupt"}, None)
+        await asyncio.sleep(.04)
+        assert 0 < len(send.await_args_list) < 30
+        assert send.await_args.args == ("flush",)
+        assert not any(c.args[0] == "finish" for c in send.await_args_list)
+        assert not session.failed
+        await session.close()
+    asyncio.run(run())
+
+
 def test_interrupted_and_verified_turns():
     async def run():
         events = asyncio.Queue()
@@ -29,6 +52,7 @@ def test_interrupted_and_verified_turns():
                               ("audio", b"ok"), ("answer", "reply"), ("end", None)]:
                 events.put_nowait(Event(kind, val, rid))
             events.put_nowait(Event("audio", b"late", "first"))
+            await asyncio.sleep(.005)
         for _ in range(2):
             events.put_nowait(Event("calls", [{"call_id": "x"}]))
         await asyncio.sleep(.01)

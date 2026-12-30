@@ -1,5 +1,4 @@
 """Narrow AstrBot adapter. Never publish a second incoming text chat event."""
-import asyncio
 import json
 import re
 from types import SimpleNamespace

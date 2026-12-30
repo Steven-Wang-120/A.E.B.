@@ -24,7 +24,7 @@ class Listener:
     async def start(self, endpoint):
         secret = os.environ["AEB_DUPLEX_SECRET"].encode()
         self.allowed = os.environ["ASTREX_DUPLEX_PUBLIC"].encode()
-        if len(self.allowed) != 40:
+        if len(self.allowed) != 40 or len(secret) != 40:
             raise ValueError("invalid EX key")
         self.ctx = zmq.asyncio.Context()
         try:
@@ -119,4 +119,7 @@ class Listener:
             except (zmq.ZMQError, TimeoutError):
                 pass
             if session:
-                await session.close()
+                try:
+                    await asyncio.wait_for(session.close(), 5)
+                except Exception as exc:
+                    log.warning("Duplex close failed (%s)", type(exc).__name__)

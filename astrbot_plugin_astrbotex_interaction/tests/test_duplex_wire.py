@@ -75,6 +75,12 @@ def test_encrypted_audio(monkeypatch):
         server = Listener(Session)
         endpoint = await server.start("tcp://127.0.0.1:*")
         try:
+            legit = os.environ["ASTREX_DUPLEX_SECRET"]
+            monkeypatch.setenv("ASTREX_DUPLEX_SECRET", zmq.curve_keypair()[1].decode())
+            with pytest.raises((TimeoutError, ConnectionError, zmq.ZMQError)):
+                await asyncio.wait_for(stream(endpoint, Device, stop, controls, lambda *_: None), .3)
+            assert events == []
+            monkeypatch.setenv("ASTREX_DUPLEX_SECRET", legit)
             for _ in range(2):
                 stop.clear()
                 await asyncio.wait_for(stream(endpoint, Device, stop, controls, lambda *_: None), 4)
