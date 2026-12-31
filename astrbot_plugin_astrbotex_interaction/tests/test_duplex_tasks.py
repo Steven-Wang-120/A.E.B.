@@ -1,7 +1,11 @@
 import asyncio
+from types import SimpleNamespace
 from unittest.mock import Mock, AsyncMock
 
 import pytest
+from astrbot_plugin_astrbotex_interaction.duplex.host import Host
+from astrbot_plugin_astrbotex_interaction.duplex.provider import Event
+from astrbot_plugin_astrbotex_interaction.duplex.session import Session
 from astrbot_plugin_astrbotex_interaction.duplex.tasks import Tasks
 from astrbot_plugin_astrbotex_interaction.host_tasks import HostTaskContext
 from astrbot_plugin_astrbotex_interaction.task_store import TaskStore
@@ -84,6 +88,90 @@ def test_interruption_revokes_operator_token():
         plugin.task_coordinator.wake.assert_not_called()
         assert not tasks.pending
     asyncio.run(run())
+
+
+def test_expired_operator_confirmation_is_not_reusable(monkeypatch):
+    async def run():
+        plugin = Mock()
+        plugin._host_task_context = AsyncMock(return_value=HostTaskContext(authority(), b"peer", "m1", "s", 1, "p"))
+        send = AsyncMock()
+        tasks = Tasks(plugin, send)
+
+        async def expire(future, timeout):
+            assert timeout == 45
+            future.cancel()
+            raise TimeoutError
+
+        monkeypatch.setattr(asyncio, "wait_for", expire)
+        result = await tasks.invoke("robot_task", {"operation": "create", "text": "测试"})
+        assert result == {"status": "confirmation_expired"}
+        token = send.await_args_list[0].kwargs["token"]
+        assert token and send.await_args.kwargs["token"] == ""
+        tasks.confirm(token)
+        assert tasks.pending is None
+        plugin.task_coordinator.wake.assert_not_called()
+        plugin.task_store.create.assert_not_called()
+
+    asyncio.run(run())
+
+
+def test_interrupted_wait_keeps_ex_events_but_drops_stale_voice_result():
+    async def run():
+        store = TaskStore(":memory:")
+        auth = authority()
+        store.bind_route(auth, b"peer")
+        tid = store.create(auth, "模拟巡检", "create")["task_id"]
+        store.mutate(tid, lambda task: task.update(status="executing"))
+        plugin = SimpleNamespace(context=SimpleNamespace(), plugin_config={}, duplex_readers={},
+                                 task_store=store, duplex_event=lambda _: None, _task_authority=lambda _: auth)
+        states, events, replies = asyncio.Queue(), asyncio.Queue(), asyncio.Queue()
+        waiting, resolved = asyncio.Event(), asyncio.Event()
+
+        async def send(kind, *args, **fields):
+            if kind == "task":
+                states.put_nowait(fields)
+
+        class ObservedHost(Host):
+            async def invoke(self, call):
+                if call["call_id"] == "old":
+                    waiting.set()
+                    result = await super().invoke(call)
+                    resolved.set()
+                    return result
+                return await super().invoke(call)
+
+        provider = AsyncMock()
+        provider.next = events.get
+        provider.results = replies.put
+        host = ObservedHost(plugin, send, Tasks(plugin, send))
+        session = Session(provider, host, send)
+
+        def query(key):
+            events.put_nowait(Event("speech"))
+            events.put_nowait(Event("user", "请查询巡检结果。"))
+            events.put_nowait(Event("calls", [{"call_id": key, "name": "task_status",
+                                               "arguments": {"wait": True}}]))
+
+        try:
+            await session.start()
+            assert (await states.get())["status"] == "executing"
+            query("old")
+            await waiting.wait()
+            await session.receive({"type": "interrupt"}, None)
+            store.mutate(tid, lambda task: task.update(status="completed", active=False, last_event_seq=4,
+                         completion_evidence_seq=4, steps=[{"status": "completed"}]))
+            assert (await states.get())["verified"]
+            await resolved.wait()
+            query("new")
+            (call_id, state), = await replies.get()
+            assert call_id == "new" and state["verified"] and state["task_id"] == tid
+            assert replies.empty()
+            provider.cancel.assert_awaited_once()
+        finally:
+            await session.close()
+            store.close()
+
+    asyncio.run(asyncio.wait_for(run(), 3))
 
 
 def test_status_timeout_returns_fresh_snapshot_without_extending_budget(monkeypatch):
