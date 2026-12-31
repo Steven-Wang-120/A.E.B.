@@ -76,6 +76,25 @@ python "$a/scripts/verify_duplex_history.py"
 - 将 DUPLEX_BROWSER 设为 Chromium 或 Edge 可执行文件路径，并确保 Node 可加载 Playwright。运行 EX 的 tests/test_duplex_browser.py，会建立临时认证服务并检查页面切换、配置持久化和开麦状态。DUPLEX_SCREENSHOT 可选，指定截图文件。
 - 语音页按当前媒体连接显示已发送和接收的音频时长，最近一次转写完成到首包音频的间隔不含前端断句和声卡延迟。费用以厂商用量记录为准。
 
+### 豆包单次线上验证
+
+在 A.E.B 插件根目录执行 scripts/verify_doubao_live.py。凭据从当前进程的 DOUBAO_DUPLEX_API_KEY 获取，勿放入命令行参数或版本库。使用已开通 Seeduplex 的豆包语音 API Key。默认只校验输入文件，显式传 --live 才连接云端，每次仅创建一个会话，最多推送 16 秒音频，可能产生费用。此脚本直接使用 A.E.B 的 Doubao 实现，不读取对话历史、麦克风或真实任务。输入为 0.1 到 8 秒的 16 kHz 单声道 PCM16 WAV，输出选项只在通过时创建一个新的 WAV 文件。
+
+按下表依次验收。每一项先检查 passed、转写和音频标志，再人工试听回包，确认通过后才开始下一项。
+
+| 阶段 | 输入建议 | 通过条件 |
+| --- | --- | --- |
+| basic | 你好豆包，请只回答四个字，测试成功。 | 转写非空，回复文本包含“测试成功”，有非静音音频和结束事件 |
+| tool | 你好，请调用查询工具，告诉我今天的测试口令是什么。 | 只调用一次本地 read_phrase，回传同一 call_id，回答包含“蓝色风筝” |
+| interrupt | 你好，请从一数到二十，慢慢地数。 | 收到语音后发送取消请求并收到 response.canceled。实际声卡静音和语音插话另行验证 |
+
+```powershell
+python scripts/verify_doubao_live.py basic basic.wav
+python scripts/verify_doubao_live.py basic basic.wav --live --output basic-reply.wav
+```
+
+first_audio_ms 从建会成功后算起，包含发送输入语音的时间。asr_to_first_audio_ms 以最终转写为起点。usage 仅在服务端返回并且本次捕获到时记录，不作为正式账单。测试异常仅保留异常类型、HTTP 状态与数字错误码。
+
 ### 建议的现场放行步骤
 
 - 首先只用耳机和测试账号，关闭任务工具。记录 30 轮中文对话的说话结束到首音、打断到静音的 P50 和 P95。分别统计误响应、漏响应、抢话和重复播报。检查每分钟实际账单。未确定预算前不要持续长跑。

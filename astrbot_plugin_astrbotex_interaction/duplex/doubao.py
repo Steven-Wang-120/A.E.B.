@@ -10,6 +10,15 @@ from .provider import Event, register
 URL = "wss://openspeech.bytedance.com/api/v3/duplex/realtime/dialogue"
 
 
+class DoubaoError(ConnectionError):
+    """Retain the numeric service error only, never its arbitrary message."""
+    def __init__(self, body):
+        error = body.get("error")
+        code = str(error.get("code", "")) if isinstance(error, dict) else ""
+        self.code = code if code.isascii() and code.isdigit() and 4 <= len(code) <= 12 else None
+        super().__init__("doubao session unavailable")
+
+
 class Doubao:
     def __init__(self, config):
         self.model = config.get("duplex_model", "1.2.6.1")
@@ -26,7 +35,7 @@ class Doubao:
     async def _read(self):
         body = json.loads(await self.socket.recv())
         if body.get("type") in ("error", "session.closed"):
-            raise ConnectionError("doubao session unavailable")
+            raise DoubaoError(body)
         return body
 
     async def open(self, instructions, tools):
