@@ -48,7 +48,7 @@ python -c "import zmq; p,s=zmq.curve_keypair(); print('public',p.decode()); prin
 | 60 秒离线连续运行 | 一条会话完成 60 轮，300 个下行播放帧，60 次播放后记录，6 组重复调用各只回传一次 |
 | 扩大回归范围 | 在 A.E.B 任务定向测试基础上纳入原 test_task_admission.py 和 test_chat_tasks.py 全部用例，93 项通过、11 项失败。用相同依赖在基线 ccf1e15 单独执行这两个文件，12 项通过、同名 11 项失败。两组结果有重叠，不能相加 |
 
-已知旧用例集中在非管理员任务准入、任务归属和聊天工具可用性。保留既有操作员权限校验，未把这些用例标记为跳过。未连接 JetMax，未开麦，未调用付费服务。未验收线上打断表现、误唤醒率、真实工具协议、长时间运行费用或硬件动作。
+已知旧用例集中在非管理员任务准入、任务归属和聊天工具可用性。保留既有操作员权限校验，未把这些用例标记为跳过。以上离线检查未连接 JetMax、麦克风或付费服务。后续真实 API 验收及未通过的插话样本见[线上联调记录](DUPLEX_LIVE.md)。
 
 ### 离线复现
 
@@ -94,6 +94,8 @@ python scripts/verify_doubao_live.py basic basic.wav --live --output basic-reply
 ```
 
 first_audio_ms 从建会成功后算起，包含发送输入语音的时间。asr_to_first_audio_ms 以最终转写为起点。usage 仅在服务端返回并且本次捕获到时记录，不作为正式账单。测试异常仅保留异常类型、HTTP 状态与数字错误码。
+
+自然插话使用 scripts/verify_duplex_barge.py。它还会运行 EX 的播放队列、ZeroMQ 和 A.E.B 会话。输入两段 WAV 后先在本地检查格式。显式传入 --live 才发送语音。[复现方法和判定条件](DUPLEX_LIVE.md)。
 
 ### 建议的现场放行步骤
 
