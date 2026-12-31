@@ -5,8 +5,8 @@ import json
 import os
 import queue
 import sys
-import threading
 import wave
+from collections import deque
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -26,7 +26,7 @@ from astrbot_plugin_astrbotex_interaction.scripts.verify_doubao_live import FRAM
 SILENCE = bytes(FRAME)
 
 
-async def run(first, second, output=None, *, keep_failed=False):
+async def run(first, second, output=None, *, keep_failed=False, local_duck=False, echo=False):
     import numpy as np
     from astrbot_ex.core.audio.service import AudioService
     from astrbot_ex.core.audio.transport import stream
@@ -34,7 +34,7 @@ async def run(first, second, output=None, *, keep_failed=False):
 
     stopped = asyncio.Event()
     now = asyncio.get_running_loop().time
-    stats = dict(passed=False, frames=0, users=0, speech_events=0, cuts=0, played=[], records=0,
+    stats = dict(passed=False, local_duck=local_duck, echo=echo, frames=0, users=0, speech_events=0, cuts=0, played=[], records=0,
                  timeline=[], stale_frames=0)
     samples = []
     started = spoken_at = detected_at = None
@@ -54,12 +54,27 @@ async def run(first, second, output=None, *, keep_failed=False):
             event = await super().next()
             if event.kind in ("speech", "user", "start", "end"):
                 note(event.kind)
+            if event.kind == "user":
+                stats.setdefault("asr_contains_expected", []).append("收到" in event.value)
+            if event.kind == "answer":
+                stats.setdefault("answer_contains_expected", []).append("收到" in event.value)
             if event.kind == "speech":
                 stats["speech_events"] += 1
                 if spoken_at is not None and detected_at is None:
                     detected_at = now()
                     stats["speech_ms"] = round((detected_at - spoken_at) * 1000)
             return event
+
+    class MeasuredSession(Session):
+        async def _release(self):
+            if self.decision == "accept" and self.early:
+                note("released")
+            await super()._release()
+
+        async def _cut(self, **kwargs):
+            if self.decision == "accept" and self.early:
+                stats["superseded"] = stats.get("superseded", 0) + 1
+            await super()._cut(**kwargs)
 
     class History(Host):
         async def record(self, user, answer):
@@ -68,9 +83,7 @@ async def run(first, second, output=None, *, keep_failed=False):
 
     class VirtualDevice(DuplexAec):
         def __init__(self):
-            self.np = np
-            self.running = threading.Event()
-            self.processor = self.output = None
+            super().__init__(None, None, aec=local_duck, ducking=local_duck)
 
         @contextmanager
         def capture_stream(self, callback, finished):
@@ -90,6 +103,7 @@ async def run(first, second, output=None, *, keep_failed=False):
             started = now()
             index = None
             played_frames = 0
+            room = deque([SILENCE] * 3)
             try:
                 for i in range(800):
                     due = started + .020 * i
@@ -98,9 +112,12 @@ async def run(first, second, output=None, *, keep_failed=False):
                         break
                     if index is not None and index >= len(second) and stats["records"] and not self.output:
                         break
-                    played = SILENCE
-                    if self.output and not self.output.empty():
-                        played = self.output.frames.get_nowait()
+                    queued = self.output and not self.output.empty()
+                    played = self.playback_frame()
+                    if spoken_at is not None and self.duck and self.duck.gain < 1 and "duck_ms" not in stats:
+                        stats["duck_ms"] = round((now() - spoken_at) * 1000)
+                        note("duck_frame")
+                    if queued:
                         if device.stream_id == 1:
                             if stats.get("cleared"):
                                 stats["stale_frames"] += 1
@@ -118,7 +135,13 @@ async def run(first, second, output=None, *, keep_failed=False):
                         if spoken_at is None and voiced(frame):
                             spoken_at = now()
                             note("barge")
-                    callback(frame, 320, None, None, None)
+                    mic = frame
+                    if echo:
+                        reflected = .35 * np.frombuffer(room.popleft(), dtype="<i2")
+                        room.append(played)
+                        mic = np.clip(np.frombuffer(frame, dtype="<i2") + reflected,
+                                      -32768, 32767).astype("<i2").tobytes()
+                    callback(mic, 320, None, None, (played, 60))
                     stats["frames"] += 1
                     if output:
                         samples.append((frame, played))
@@ -159,7 +182,11 @@ async def run(first, second, output=None, *, keep_failed=False):
     device = MeasuredAudio(VirtualDevice())
     context = SimpleNamespace(persona_manager=SimpleNamespace(get_default_persona_v3=persona))
     plugin = SimpleNamespace(plugin_config={}, context=context, duplex_readers={})
-    listener = Listener(lambda send: Session(Observed({}), History(plugin, send), send))
+    def factory(send):
+        session = MeasuredSession(Observed({}), History(plugin, send), send)
+        stats["ignored"] = session.ignored
+        return session
+    listener = Listener(factory)
     keys = {}
     for prefix in ("ASTREX", "AEB"):
         public, secret = zmq.curve_keypair()
@@ -172,10 +199,14 @@ async def run(first, second, output=None, *, keep_failed=False):
             await asyncio.wait_for(stream(endpoint, lambda: device, stopped, queue.Queue(), report), 27)
         finally:
             await listener.close()
-    stats["passed"] = bool(stats.get("second_sent") and stats["users"] == stats["speech_events"] == 2
-                           and stats["cuts"] == 1 and stats.get("cleared") and not stats["stale_frames"]
+    stats["natural_two_turns"] = (stats["speech_events"] == 2 and stats["cuts"] == 1
+                                  and stats["users"] == 2 and not any(stats["ignored"].values()))
+    stats["no_intermediate_audio"] = bool(stats.get("second_sent") and stats["users"] >= 2
+                           and stats.get("cleared") and not stats["stale_frames"]
                            and stats["played"] == [2] and stats["records"] == 1
-                           and stats.get("matched") and stats.get("second_voiced"))
+                           and stats.get("second_voiced"))
+    stats["clean_playback"] = bool(stats["no_intermediate_audio"] and stats.get("matched"))
+    stats["passed"] = stats["natural_two_turns"] and stats["clean_playback"]
     if output and (stats["passed"] or keep_failed):
         with output.open("xb") as raw, wave.open(raw, "wb") as wav:
             wav.setparams((2, 2, 16000, 0, "NONE", ""))
@@ -192,7 +223,11 @@ def main():
     parser.add_argument("--live", action="store_true", help="Send both WAVs to the billable service")
     parser.add_argument("--output", type=Path, help="New stereo WAV, left input and right simulated playback")
     parser.add_argument("--keep-failed", action="store_true", help="Also save audio for a failed check")
+    parser.add_argument("--local-duck", action="store_true", help="Enable EX software AEC and fast ducking on virtual audio")
+    parser.add_argument("--echo", action="store_true", help="Add 60 ms synthetic echo at gain 0.35 before AEC")
     args = parser.parse_args()
+    if args.echo and not args.local_duck:
+        parser.error("--echo requires --local-duck")
     first, second = load_audio(args.first), load_audio(args.second)
     if not args.live:
         print(json.dumps(dict(live=False, input_ms=[len(x) // 32 for x in (first, second)])))
@@ -203,7 +238,8 @@ def main():
         parser.error("choose a new output file in an existing directory")
     sys.path.insert(0, os.environ["ASTREX_ROOT"])
     try:
-        result = asyncio.run(run(first, second, args.output, keep_failed=args.keep_failed))
+        result = asyncio.run(run(first, second, args.output, keep_failed=args.keep_failed,
+                                 local_duck=args.local_duck, echo=args.echo))
     except Exception as exc:
         result = dict(passed=False, error=type(exc).__name__)
     print(json.dumps(result))

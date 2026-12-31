@@ -12,7 +12,8 @@ async def start(plugin):
 
     def factory(send):
         tasks = Tasks(plugin, send) if config.get("duplex_tasks") is True else None
-        return Session(create(config), Host(plugin, send, tasks), send)
+        return Session(create(config), Host(plugin, send, tasks), send,
+                       wake_words=config.get("duplex_wake_words", ""))
 
     listener = Listener(factory)
     host = config.get("duplex_bind_host", "127.0.0.1")

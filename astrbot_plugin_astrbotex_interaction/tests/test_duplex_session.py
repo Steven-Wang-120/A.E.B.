@@ -24,6 +24,8 @@ def test_burst_can_be_interrupted_while_queue_is_full_of_future_audio():
         provider.next = events.get
         session = Session(provider, host, send)
         await session.start()
+        events.put_nowait(Event("speech"))
+        events.put_nowait(Event("user", "请朗读"))
         events.put_nowait(Event("start", response="burst"))
         events.put_nowait(Event("audio", bytes(96000), "burst"))
         events.put_nowait(Event("end", response="burst"))
@@ -31,6 +33,7 @@ def test_burst_can_be_interrupted_while_queue_is_full_of_future_audio():
         await session.receive({"type": "interrupt"}, None)
         await asyncio.sleep(.04)
         assert 0 < len(send.await_args_list) < 30
+        assert any(c.args[0] == "output" for c in send.await_args_list)
         assert send.await_args.args == ("flush",)
         assert not any(c.args[0] == "finish" for c in send.await_args_list)
         assert not session.failed

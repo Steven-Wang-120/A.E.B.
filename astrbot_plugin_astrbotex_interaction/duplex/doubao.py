@@ -73,6 +73,9 @@ class Doubao:
             if kind == "conversation.item.input_audio_transcription.started":
                 self.text = ""
                 return Event("speech")
+            if kind == "conversation.item.input_audio_transcription.failed":
+                self.text = ""
+                return Event("user", "")
             if kind == "conversation.item.input_audio_transcription.completed":
                 return Event("user", body.get("transcript") or body.get("text", ""))
             if kind == "response.output_text.delta":

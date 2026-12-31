@@ -13,7 +13,7 @@ from astrbot_plugin_astrbotex_interaction.scripts.verify_duplex_barge import run
 
 
 @pytest.mark.skipif(not os.getenv("ASTREX_ROOT"), reason="requires EX checkout")
-@pytest.mark.parametrize("reply,split", [("收到。", False), ("继续数", False), ("收到。", True)])
+@pytest.mark.parametrize("reply,split", [("收到。", ""), ("继续数", ""), ("收到。", "别数了"), ("收到。", "还有一件事")])
 def test_barge_without_local_cancel(monkeypatch, tmp_path, reply, split):
     monkeypatch.syspath_prepend(os.environ["ASTREX_ROOT"])
     monkeypatch.setenv("DOUBAO_DUPLEX_API_KEY", "test")
@@ -52,7 +52,7 @@ def test_barge_without_local_cancel(monkeypatch, tmp_path, reply, split):
                 await emit("response.output_text.done", response_id="one", text="一二三")
             elif frame == second:
                 if split:
-                    await hear("别数了")
+                    await hear(split)
                     await emit("response.output_audio.started", response_id="extra")
                     await pcm("extra", 2)
                 await hear("请说收到")
@@ -69,9 +69,11 @@ def test_barge_without_local_cancel(monkeypatch, tmp_path, reply, split):
 
     result = asyncio.run(check())
     assert "response.cancel" not in sent
-    assert result["speech_events"] == 2 + split and result["discarded_ms"] > 0
-    assert result["cuts"] == 1 + split and result["stale_frames"] == 0
-    assert result["records"] == 1 and result["played"] == [2 + split]
+    assert result["speech_events"] == 2 + bool(split) and result["discarded_ms"] > 0
+    assert result["cuts"] == 1 + bool(split) and result["stale_frames"] == 0
+    assert result["records"] == 1 and result["played"] == [2 + (split == "还有一件事")]
+    assert result["ignored"]["voice_stop"] == (split == "别数了")
+    assert result["clean_playback"] == (reply == "收到。" and split != "还有一件事")
     assert result["passed"] == output.exists() == (reply == "收到。" and not split)
     if output.exists():
         with wave.open(str(output)) as wav:

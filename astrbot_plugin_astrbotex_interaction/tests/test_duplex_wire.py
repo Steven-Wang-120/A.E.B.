@@ -20,6 +20,7 @@ def test_encrypted_audio(monkeypatch):
         monkeypatch.setenv(prefix + "_DUPLEX_PUBLIC", public.decode())
         monkeypatch.setenv(prefix + "_DUPLEX_SECRET", secret.decode())
     events = []
+    activity = []
 
     class Session:
         def __init__(self, send):
@@ -32,6 +33,7 @@ def test_encrypted_audio(monkeypatch):
 
         async def receive(self, msg, data):
             if data:
+                activity.append(msg.get("near_speech", "missing"))
                 await self.send("output", data, stream=1)
                 await self.send("finish", stream=1)
             elif msg["type"] == "played":
@@ -85,7 +87,9 @@ def test_encrypted_audio(monkeypatch):
                 await asyncio.wait_for(stream(endpoint, Device, stop, controls, lambda *_: None), .3)
             assert events == []
             monkeypatch.setenv("ASTREX_DUPLEX_SECRET", legit)
-            for _ in range(2):
+            for index in range(2):
+                if index:
+                    Device.near_speech = True
                 stop.clear()
                 await asyncio.wait_for(stream(endpoint, Device, stop, controls,
                     lambda kind, msg: reports.append(kind)), 4)
@@ -97,4 +101,5 @@ def test_encrypted_audio(monkeypatch):
     with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
         runner.run(scenario())
     assert events == ["start", "pcm", "played", "cut", "cut", "closed"] * 2
+    assert activity == ["missing", True]
     assert [k for k in reports if k in ("ready", "task")] == ["ready", "task"] * 2

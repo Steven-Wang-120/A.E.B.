@@ -24,6 +24,7 @@ def test_full_duplex_ws(monkeypatch):
             ("response.output_audio.delta", {"delta": "b2s="}),
             ("response.output_text.done", {"text": "你好啊"}),
             ("response.output_audio.done", {}),
+            ("conversation.item.input_audio_transcription.failed", {}),
         ]:
             await ws.send(json.dumps(dict(type=kind, **extra)))
         for _ in range(3):
@@ -39,6 +40,8 @@ def test_full_duplex_ws(monkeypatch):
             assert (await p.next()).value == b"ok"
             assert (await p.next()).value == "你好啊"
             assert (await p.next()).kind == "end"
+            failed = await p.next()
+            assert failed.kind == "user" and failed.value == ""
             await p.results([("a", {"result": "x"})])
             await p.cancel()
             await p.close()
