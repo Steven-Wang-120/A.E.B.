@@ -14,6 +14,7 @@ class Tasks:
         self.pending = self.authority = self.task_id = None
         self.changed = asyncio.Event()
         self.latest = {"status": "unavailable"}
+        self.notices = None
 
     def tools(self):
         return [
@@ -68,6 +69,8 @@ class Tasks:
             except TaskError:
                 await asyncio.sleep(1)
         with self.plugin.task_store.changes() as committed:
+            if self.notices:
+                self.notices.resume()
             while True:
                 committed.clear()
                 state = self.snapshot()
@@ -76,6 +79,8 @@ class Tasks:
                     self.changed.set()
                     self.changed = asyncio.Event()
                     await self.send("task", **state)
+                    if self.notices:
+                        self.notices.observe(state)
                 await committed.wait()
 
     async def invoke(self, name, args):

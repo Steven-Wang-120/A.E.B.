@@ -9,6 +9,7 @@
   "duplex_history": {"description":"读取和写入双工专用 AstrBot 会话","type":"bool","default":false},
   "duplex_expert": {"description":"允许咨询当前 AstrBot 文字模型","type":"bool","default":false},
   "duplex_tasks": {"description":"允许在 EX 语音页确认 HostTask 操作","type":"bool","default":false},
+  "duplex_task_notifications": {"description":"启用任务工具后，在对话空闲时主动播报经核实的任务结果或待核实提醒。打断后不自动重播。","type":"bool","default":true},
   "upper_enabled": {
     "description": "启用上位控制入口",
     "type": "bool",

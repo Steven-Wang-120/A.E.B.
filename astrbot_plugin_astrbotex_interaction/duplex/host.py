@@ -80,6 +80,10 @@ class Host:
             tools.append(tool(name, description, query, ["query"]))
         if self.tasks:
             tools.extend(self.tasks.tools())
+            if self.tasks.notices:
+                prompt += ("\n系统主动播报的回执是独立通知，播报后该话题已结束。用户插话时直接回答最新一句。"
+                           "不要把无关的话当作任务补充。只有用户明确询问任务时才调用 task_status。"
+                           "如果用户要求只回答或复述指定内容，严格照说，不加解释或任务信息。")
         self.enabled = {item["name"] for item in tools}
         return prompt, tools
 
@@ -89,6 +93,20 @@ class Host:
                 if self.cid == turn.cid:
                     await turn.append(user, [answer])
                     self.cid = turn.cid
+
+    async def notice_allowed(self):
+        if not self.history:
+            return True
+        async with public_turn(self.context, self.event) as turn:
+            return self.cid == turn.cid
+
+    async def record_notice(self, text):
+        if self.history and self.cid:
+            async with public_turn(self.context, self.event) as turn:
+                if self.cid != turn.cid:
+                    return
+            # append_reply re-acquires the conversation lock and rechecks ownership.
+            await turn.append_reply(text)
 
     async def invoke(self, call):
         name = call.get("name")

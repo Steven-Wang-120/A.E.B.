@@ -4,6 +4,7 @@ from collections import deque
 from time import monotonic
 
 from .turns import TurnPolicy
+from .notifications import Notifications
 
 
 # Seconds. Only an interruption or a voice still active at final ASR is held.
@@ -13,7 +14,7 @@ MAX_HOLD = 1.6
 
 
 class Session:
-    def __init__(self, provider, host, send, *, wake_words=""):
+    def __init__(self, provider, host, send, *, wake_words="", notices=None):
         self.provider, self.host, self.send = provider, host, send
         self.policy = TurnPolicy(wake_words)
         self.decision = None
@@ -29,9 +30,13 @@ class Session:
         self.playing = self.finished = self.played = False
         self.calls = set()
         self.jobs = set()
+        self.tool_jobs = set()
         self.failed = self.closing = False
         self.turn = 0
         self.playout = None
+        self.notices = None
+        if notices is not None and callable(getattr(provider, "announce", None)):
+            self.notices = host.tasks.notices = Notifications(self, notices)
 
     def _spawn(self, coro):
         task = asyncio.create_task(coro)
@@ -49,9 +54,13 @@ class Session:
         await self.provider.open(instructions, tools)
         self._spawn(self._pump())
         self._spawn(self.host.watch())
+        if self.notices:
+            self._spawn(self.notices.run())
 
     async def close(self):
         self.closing = True
+        if self.notices:
+            self.notices.detach()
         jobs = tuple(self.jobs)
         for task in jobs:
             task.cancel()
@@ -63,16 +72,31 @@ class Session:
             raise ConnectionError("provider stopped")
         kind = msg["type"]
         if kind == "input":
+            if self.notices and self.notices.input(data, msg.get("near_speech")):
+                # First silence EX. Only cancel a still-streaming announcement
+                # before forwarding the new speech, never the physical task.
+                streaming = self.notices.started and not self.finished
+                await self._cut()
+                self.interrupted = True
+                if streaming:
+                    await self.provider.cancel()
             if msg.get("near_speech") is True:
                 self.near_at = monotonic()
                 if self.near_at < self.release_at:
                     self.release_at = min(self.hold_limit, max(self.release_at, self.near_at + RESUMED_QUIET))
             await self.provider.audio(data)
         elif kind == "interrupt":
+            if self.notices:
+                self.notices.dismiss()
             await self._cut()
             await self.provider.cancel()
-        elif kind == "played" and msg.get("stream") == self.stream and self.finished:
+        elif kind == "played" and msg.get("stream") == self.stream and self.finished and not self.played:
             self.played = True
+            if self.notices:
+                self.notices.last_voice = monotonic()
+                if self.notices.started:
+                    await self.notices.played()
+                    return
             self._commit()
         elif kind == "confirm":
             self.host.confirm(msg.get("token"))
@@ -83,7 +107,10 @@ class Session:
             self.user = self.answer = ""
 
     async def _cut(self, *, retain_turn=False):
+        if self.notices:
+            self.notices.cut()
         self.turn += 1
+        self.tool_jobs.clear()
         if not retain_turn:
             self.decision = None
         self.interrupted = False
@@ -117,6 +144,8 @@ class Session:
             except Exception:
                 value = {"error": "tool_unavailable"}
             results.append((call["call_id"], value))
+            if self.notices and turn == self.turn and call.get("name") in ("robot_task", "task_status"):
+                self.notices.consumed(value)
         if results and turn == self.turn:
             await self.provider.results(results)
 
@@ -171,18 +200,34 @@ class Session:
 
     async def _event(self, event):
         kind, value, rid = event.kind, event.value, event.response
+        if kind.startswith("notice_"):
+            if self.notices:
+                await self.notices.audio(event)
+            return
+        if self.notices:
+            if kind in ("speech", "user", "cancelled"):
+                self.notices.speaking = kind == "speech"
+                self.notices.last_voice = monotonic()
+                if kind == "user" and self.notices.active:
+                    await self._cut()
+                    self.interrupted = True
+            elif self.notices.active:
+                if kind == "calls":
+                    self._discard_calls(value)
+                return
         if rid and rid in self.blocked:
             if kind == "calls":
                 self._discard_calls(value)
             return
         if kind in ("speech", "cancelled"):
-            interrupted = kind == "speech" and self.playing and not self.played
+            interrupted = kind == "speech" and ((self.playing and not self.played) or self.interrupted)
             await self._cut()
             self.interrupted = interrupted
         elif kind == "user":
             if self.decision is not None:
                 await self._cut()
-            self.decision = self.policy.decide(value, self.interrupted)
+            pending_voice = self.notices is not None and self.notices.pending is not None
+            self.decision = self.policy.decide(value, self.interrupted or pending_voice)
             if self.decision == "accept":
                 now = monotonic()
                 if self.near_at is not None:
@@ -194,10 +239,14 @@ class Session:
                     if grace:
                         self.release_at, self.hold_limit = now + grace, now + MAX_HOLD
                 self.user = value[:8192]
+                self.interrupted = False
                 await self.send("transcript", role="user", text=self.user)
                 self._commit()
             else:
                 self.ignored[self.decision] += 1
+                if self.notices and self.decision == "voice_stop":
+                    self.notices.dismiss()
+                self.interrupted = False
                 await self._release()
         elif self.decision is None or self.release_at > monotonic() or self.early:
             # Some providers start audio or issue tools before final ASR.
@@ -213,6 +262,17 @@ class Session:
         if len(self.calls) > 512:
             raise RuntimeError("tool limit")
 
+    def _begin_audio(self, rid):
+        self.stream += 1
+        self.response = rid
+        self.playing, self.finished, self.played = True, False, False
+        self.frames = asyncio.Queue(750)
+        self.playout = self._spawn(self._play(self.stream, self.frames))
+
+    def _enqueue(self, pcm):
+        for offset in range(0, len(pcm), 960):
+            self.frames.put_nowait(pcm[offset:offset + 960])
+
     async def _response(self, event):
         kind, value, rid = event.kind, event.value, event.response
         if kind == "calls" and self.decision != "accept":
@@ -226,16 +286,11 @@ class Session:
         if kind == "start":
             if self.playing and not self.played:
                 await self._cut(retain_turn=True)
-            self.stream += 1
-            self.response = rid
-            self.playing, self.finished, self.played = True, False, False
-            self.frames = asyncio.Queue(750)
-            self.playout = self._spawn(self._play(self.stream, self.frames))
+            self._begin_audio(rid)
         elif kind in ("audio", "end", "answer") and rid and self.response and rid != self.response:
             return
         elif kind == "audio" and self.playing and not self.finished:
-            for offset in range(0, len(value), 960):
-                self.frames.put_nowait(value[offset:offset + 960])
+            self._enqueue(value)
         elif kind == "end" and self.playing and not self.finished:
             self.finished = True
             self.frames.put_nowait(None)
@@ -253,4 +308,6 @@ class Session:
                         raise RuntimeError("tool limit")
                     fresh.append(item)
             if fresh:
-                self._spawn(self._tools(fresh, self.turn))
+                job = self._spawn(self._tools(fresh, self.turn))
+                self.tool_jobs.add(job)
+                job.add_done_callback(self.tool_jobs.discard)

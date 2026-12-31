@@ -107,6 +107,10 @@ class Simulator:
             self.job.result()
 
     def ready_for_query(self):
+        if self.stats["stage"] == "notify_barge":
+            start = self.stats.get("notice_pcm_ms")
+            if start is None or self.trace.ms() < start + 400:
+                return False
         if self.query and isinstance(self.trace.inner, ScriptedVoice):
             self.trace.inner.arm = True
         return self.query
@@ -152,6 +156,15 @@ class Simulator:
         second = await self.step(1)
         await self.feedback(second, "running")
         self.query = True
+        stage = self.stats["stage"]
+        if stage.startswith("notify"):
+            await asyncio.wait_for(self.trace.first_played.wait(), 15)
+            if stage == "notify_playing":
+                await asyncio.wait_for(self.trace.reply_started.wait(), 12)
+            else:
+                await asyncio.sleep(.65)
+            await self.feedback(second, "succeeded", verified=not self.unverified)
+            return
         await asyncio.wait_for(self.trace.status_requested.wait(), 20)
         await asyncio.sleep(.25)
         self.stats["waiting_at_feedback"] = not any(r["name"] == "task_status" for r in self.stats["returns"])
@@ -164,7 +177,11 @@ class Simulator:
         submits = [args for _, _, method, args in self.ex.calls if method == "decision.goal.submit"]
         self.stats["goals"] = len(submits)
         check(len(self.ex.goals) == 2 and [s["step_id"] for s in submits] == ["step-0", "step-1"], "goals")
-        check(not self.public and task["last_event_seq"] == 4 and self.stats["waiting_at_feedback"], "async_order")
+        check(not self.public and task["last_event_seq"] == 4, "async_order")
+        if self.stats["stage"].startswith("notify"):
+            self.verify_notification(task)
+            return
+        check(self.stats["waiting_at_feedback"] and not self.trace.notice, "query_duplicate")
         check(self.stats["calls"] == ["robot_task", "task_status"], "tool_sequence")
         create, status = self.stats["returns"]
         utterances = [answer.strip(" ，,！!。.") for answer in self.trace.answers]
@@ -181,6 +198,27 @@ class Simulator:
             check(self.stats["task_events"][-1] == ["completed", 2, True], "final_event")
             check(utterances[-1] == "巡检完成", "final_answer")
 
+    def verify_notification(self, task):
+        s = self.stats
+        check(s["calls"] == ["robot_task"] and s.get("notices") == 1, "unexpected_tool_or_repeat")
+        check(s["returns"][0].get("verified") is False and "已受理" in self.trace.answers[0], "admission")
+        check(s["result_ms"] <= s["notice_ms"] <= s["notice_pcm_ms"], "notice_order")
+        if self.unverified:
+            check(task["status"] != "completed" and "未核实" in self.trace.notice, "false_completion")
+        else:
+            check(task["status"] == "completed" and task["completion_evidence_seq"] == 4
+                  and "已完成" in self.trace.notice, "missing_proof")
+        if s["stage"] == "notify_barge":
+            check(s["notice_pcm_ms"] < s["second_input_ms"] <= s["cut_ms"] < s["second_reply_ms"], "barge")
+        else:
+            check("cut_ms" not in s and s["notice_ms"] - s["play_ms"][-2] >= 1200, "overlap")
+        if s["stage"] == "notify_busy":
+            check(s["second_input_ms"] < s["result_ms"] < s["play_ms"][1], "busy_timing")
+        if s["stage"] == "notify_playing":
+            check(s["second_reply_ms"] <= s["result_ms"] < s["play_ms"][1], "reply_timing")
+        if "second_input_ms" in s:
+            check(s.get("weather_input") and s.get("weather_answer"), "new_request_ignored")
+
     async def close(self):
         if self.job:
             self.job.cancel()
@@ -191,7 +229,8 @@ class Simulator:
 
 class ScriptedVoice:
     """Deterministic offline events, for verifying dispatch and timing only."""
-    def __init__(self):
+    def __init__(self, stage):
+        self.stage = stage
         self.events = asyncio.Queue()
         self.turn = 0
         self.arm = True
@@ -210,6 +249,14 @@ class ScriptedVoice:
         if self.turn == 1:
             name, text = "robot_task", "请创建一个模拟巡检任务，检查两个测试点。"
             args = {"operation": "create", "text": text}
+        elif self.stage.startswith("notify"):
+            self.events.put_nowait(Event("speech"))
+            await asyncio.sleep(.06)
+            self.events.put_nowait(Event("user", "请只回答天气晴朗。"))
+            for event in (Event("start", response="chat"), Event("audio", b"\x00\x10" * 36000, "chat"),
+                          Event("answer", "天气晴朗", "chat"), Event("end", response="chat")):
+                self.events.put_nowait(event)
+            return
         else:
             name, text = "task_status", "请查询任务状态并等待结果。"
             args = {"wait": True}
@@ -222,6 +269,11 @@ class ScriptedVoice:
         text = "已受理" if self.turn == 1 else ("巡检完成" if result.get("verified") else "未核实")
         for event in (Event("start", response=key), Event("audio", b"\x00\x10" * 2400, key),
                       Event("answer", text, key), Event("end", response=key)):
+            self.events.put_nowait(event)
+
+    async def announce(self, text):
+        for event in (Event("notice_start", response="n"), Event("notice_audio", b"\x00\x10" * 48000, "n"),
+                      Event("notice_end", response="n")):
             self.events.put_nowait(event)
 
     async def cancel(self):

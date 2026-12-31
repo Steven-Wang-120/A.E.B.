@@ -19,6 +19,9 @@ from astrbot_plugin_astrbotex_interaction.duplex.doubao import Doubao
 from astrbot_plugin_astrbotex_interaction.duplex.host import ORIGIN
 from astrbot_plugin_astrbotex_interaction.scripts.verify_doubao_live import FRAME, load_audio
 
+NOTICES = ("notify", "notify_unverified", "notify_busy", "notify_playing", "notify_barge")
+TASKS = ("tasks", "unverified", *NOTICES)
+
 
 def check(condition, reason):
     if not condition:
@@ -41,6 +44,10 @@ class Trace:
         self.answers = []
         self.inputs = []
         self.status_requested = asyncio.Event()
+        self.first_played = asyncio.Event()
+        self.reply_started = asyncio.Event()
+        self.start = None
+        self.notice = None
         self.stats = dict(stage=stage, passed=False, frames=0, played=0, voiced_frames=0,
                           calls=[], returns=[], task_events=[], confirmed=0)
 
@@ -54,6 +61,11 @@ class Trace:
 
     async def next(self):
         event = await self.inner.next()
+        if event.kind == "notice_start":
+            self.stats["notice_start_ms"] = self.ms()
+        if event.kind == "start" and self.first_played.is_set():
+            self.stats["second_reply_ms"] = self.ms()
+            self.reply_started.set()
         if event.kind == "calls":
             for item in event.value:
                 self.calls[item["call_id"]] = item["name"]
@@ -76,8 +88,12 @@ class Trace:
                     self.status_requested.set()
         elif event.kind == "user":
             self.inputs.append(event.value)
+            if len(self.inputs) == 2 and self.stats["stage"] in NOTICES:
+                self.stats["weather_input"] = "天气" in event.value or "晴朗" in event.value
         elif event.kind == "answer":
             self.answers.append(event.value)
+            if len(self.answers) == 2 and self.stats["stage"] in NOTICES:
+                self.stats["weather_answer"] = "天气晴朗" in event.value and "任务" not in event.value
         return event
 
     async def results(self, items):
@@ -94,6 +110,15 @@ class Trace:
     async def audio(self, frame):
         await self.inner.audio(frame)
         self.stats["frames"] += 1
+
+    def ms(self):
+        return round((asyncio.get_running_loop().time() - self.start) * 1000)
+
+    async def announce(self, text):
+        self.stats["notices"] = self.stats.get("notices", 0) + 1
+        self.stats["notice_ms"] = self.ms()
+        self.notice = text
+        await self.inner.announce(text)
 
     async def cancel(self):
         await self.inner.cancel()
@@ -127,7 +152,9 @@ async def exchange(plugin, stage, clips, output, trace, simulator=None):
     manager = plugin.context.conversation_manager
     before = await history(manager)
     samples = []
-    max_frames = 800 if len(clips) == 1 else 1500
+    auto = stage in NOTICES
+    extra = int(auto and stage != "notify_barge")
+    max_frames = 800 if len(clips) == 1 and not auto else 1500
     clock_errors = []
 
     class Virtual(DuplexAec):
@@ -142,8 +169,9 @@ async def exchange(plugin, stage, clips, output, trace, simulator=None):
                 timer.cancel()
 
         async def tick(self, callback):
-            start = now()
+            start = trace.start = now()
             part = offset = 0
+            done = None
             try:
                 for i in range(max_frames):
                     if simulator:
@@ -153,14 +181,17 @@ async def exchange(plugin, stage, clips, output, trace, simulator=None):
                     check(now() - due < .2, "pacing")
                     if now() - start >= max_frames * .02:
                         break
-                    if stats["played"] > part:
+                    if stats["played"] > part and (part + 1 < len(clips) or stats["played"] >= len(clips) + extra):
                         after = await history(manager)
-                        if len(after) >= len(before) + (part + 1) * 2:
+                        if len(after) >= len(before) + (part + 1) * 2 + (extra if part + 1 == len(clips) else 0):
                             if part + 1 == len(clips):
-                                break
-                            if simulator is None or simulator.ready_for_query():
+                                done = done or now()
+                                if not auto or now() - done > .5:
+                                    break
+                            elif simulator is None or simulator.ready_for_query():
                                 part += 1
                                 offset = 0
+                                stats["second_input_ms"] = trace.ms()
                     played = self.playback_frame()
                     if output:
                         samples.append(played)
@@ -179,16 +210,34 @@ async def exchange(plugin, stage, clips, output, trace, simulator=None):
             stream_id = super().played()
             if stream_id:
                 stats["played"] += 1
+                stats.setdefault("play_ms", []).append(trace.ms())
+                trace.first_played.set()
             return stream_id
+
+        def write(self, stream_id, data):
+            ok = super().write(stream_id, data)
+            if ok and auto and trace.notice and not stats.get("notice_pcm_ms"):
+                stats["notice_pcm_ms"] = trace.ms()
+            return ok
+
+        def interrupt(self, through):
+            if auto and self.output and trace.notice and through >= self.stream_id:
+                stats.setdefault("cut_ms", trace.ms())
+            return super().interrupt(through)
 
     def report(kind, msg):
         if kind == "proposal" and msg.get("token"):
             check(simulator is not None, "unexpected_proposal")
             simulator.proposal(msg, controls)
         if kind == "task":
+            if msg.get("verified") or msg.get("status") == "unverified":
+                stats["result_ms"] = trace.ms()
             stats["task_events"].append([msg["status"], msg.get("completed"), msg.get("verified")])
             if simulator:
                 simulator.observe(msg)
+        if kind == "transcript" and msg.get("source") == "task":
+            check(msg["role"] == "assistant" and msg["text"] == trace.notice, "notice_transcript")
+            stats["notice_transcripts"] = stats.get("notice_transcripts", 0) + 1
 
     plugin.plugin_config["duplex_provider"] = "integration_probe"
     provider.register("integration_probe", lambda config: trace)
@@ -210,7 +259,11 @@ async def exchange(plugin, stage, clips, output, trace, simulator=None):
     after = await history(manager)
     entries = after[len(before):]
     stats.update(history_added=len(entries), asr=len(trace.inputs), replies=len(trace.answers))
-    check(len(entries) == len(clips) * 2 and stats["played"] == len(clips), "playback_history")
+    check(len(entries) == len(clips) * 2 + extra and stats["played"] == len(clips) + extra, "playback_history")
+    if auto:
+        check(stats.get("notice_transcripts", 0) == extra, "notice_acks")
+        if extra:
+            check(entries.pop() == {"role": "assistant", "content": trace.notice}, "notice_history")
     check(stats["voiced_frames"] > 0 and len(trace.inputs) == len(trace.answers) == len(clips), "dialogue")
     for idx, entry in enumerate(entries):
         role = "assistant" if idx % 2 else "user"
@@ -238,7 +291,9 @@ async def verify(args, audio, report):
         personas = context.persona_manager = PersonaManager(db_helper, SimpleNamespace(default_conf=settings))
         personas.personas_v3 = [{"name": "fallback", "prompt": "你的代号是黑石。"},
                                {"name": "selected", "prompt": "你的代号是白云。按用户要求只说答案，不复述问题。"}]
-        if args.stage in ("tasks", "unverified"):
+        if args.stage in NOTICES:
+            personas.personas_v3[1]["prompt"] += "创建模拟任务必须调用 robot_task，受理后只说已受理。"
+        elif args.stage in TASKS:
             personas.personas_v3[1]["prompt"] += (
                 "创建模拟任务必须调用 robot_task，受理后只说已受理。用户查询进度必须调用 task_status 并传 wait=true。"
                 "只有 verified=true 时才回答巡检完成，否则只说未核实。")
@@ -267,10 +322,10 @@ async def verify(args, audio, report):
             await reader.initialize()
         try:
             for stage, clips in audio.items():
-                trace = Trace(ScriptedVoice() if args.offline else Doubao({}), stage)
+                trace = Trace(ScriptedVoice(stage) if args.offline else Doubao({}), stage)
                 report.append(trace.stats)
-                simulator = (Simulator(plugin, trace, unverified=stage == "unverified")
-                             if stage in ("tasks", "unverified") else None)
+                simulator = (Simulator(plugin, trace, unverified=stage.endswith("unverified"))
+                             if stage in TASKS else None)
                 try:
                     await exchange(plugin, stage, clips, args.output, trace, simulator)
                     if simulator:
@@ -299,7 +354,7 @@ async def verify(args, audio, report):
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("stage", choices=["history", "reader", "tasks", "unverified"])
+    cli.add_argument("stage", choices=["history", "reader", *TASKS])
     cli.add_argument("fixtures", type=Path)
     cli.add_argument("--output", type=Path, help="Existing folder for new virtual playback recordings")
     mode = cli.add_mutually_exclusive_group()
@@ -307,7 +362,10 @@ def main():
     mode.add_argument("--offline", action="store_true", help="Script the duplex provider for task tests")
     args = cli.parse_args()
     stages = ("persona", "memory") if args.stage == "history" else (args.stage,)
-    if args.stage in ("tasks", "unverified"):
+    if args.stage in NOTICES:
+        clips = ["create"] if args.stage in ("notify", "notify_unverified") else ["create", "other"]
+        audio = {args.stage: [load_audio(args.fixtures / (s + ".wav")) for s in clips]}
+    elif args.stage in ("tasks", "unverified"):
         audio = {args.stage: [load_audio(args.fixtures / (s + ".wav")) for s in ("create", "status")]}
     elif args.offline:
         cli.error("offline mode is only for task stages")

@@ -858,11 +858,12 @@ class SchemaTests(unittest.TestCase):
                          "jetmax_robot_id", "jetmax_route_ref"}
         duplex_fields = {"duplex_enabled", "duplex_provider", "duplex_model", "duplex_voice",
                          "duplex_history", "duplex_expert", "duplex_tasks", "duplex_port", "duplex_bind_host",
-                         "duplex_wake_words"}
+                         "duplex_wake_words", "duplex_task_notifications"}
         self.assertEqual(set(schema), set(upper_api.SETTING_FIELDS) | jetmax_fields
                          | duplex_fields | {"routing_api_key"})
         for name in ("duplex_enabled", "duplex_history", "duplex_expert", "duplex_tasks"):
             self.assertIs(schema[name]["default"], False)
+        self.assertIs(schema["duplex_task_notifications"]["default"], True)
         self.assertEqual(schema["duplex_bind_host"]["default"], "127.0.0.1")
         for name, entry in schema.items():
             self.assertIn(entry.get("type"), ("bool", "string", "text", "int", "float"), name)

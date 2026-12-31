@@ -26,6 +26,7 @@ class Doubao:
         self.socket = None
         self.lock = asyncio.Lock()
         self.text = ""
+        self.notice_id = None
 
     async def _send(self, kind, **fields):
         async with self.lock:
@@ -60,6 +61,10 @@ class Doubao:
     async def cancel(self):
         await self._send("response.cancel")
 
+    async def announce(self, text):
+        # Unsolicited speech on the existing session. No user or tool item.
+        await self._send("speech_text_buffer.commit", text=text)
+
     async def results(self, items):
         await self._send("conversation.item.create", items=[
             {"type": "message", "role": "tool", "call_id": key,
@@ -84,13 +89,23 @@ class Doubao:
                 text, self.text = body.get("text") or self.text, ""
                 return Event("answer", text, rid)
             if kind == "response.output_audio.started":
+                # On this endpoint PCM deltas carry no response_id. Latch
+                # the lane at start, even after a local interruption.
+                self.notice_id = rid if body.get("tts_type") == "chat_tts_text" else None
+                if self.notice_id is not None:
+                    return Event("notice_start", response=rid)
                 return Event("start", response=rid)
             if kind == "response.output_audio.delta":
                 pcm = base64.b64decode(body["delta"], validate=True)
                 if pcm and len(pcm) % 2 == 0:
+                    if self.notice_id is not None:
+                        return Event("notice_audio", pcm, rid or self.notice_id)
                     return Event("audio", pcm, rid)
                 raise ValueError("invalid PCM")
             if kind == "response.output_audio.done":
+                if self.notice_id is not None and (not rid or rid == self.notice_id):
+                    current, self.notice_id = self.notice_id, None
+                    return Event("notice_end", response=current)
                 return Event("end", response=rid)
             if kind == "response.function_call_arguments.done":
                 return Event("calls", body["items"], rid)
