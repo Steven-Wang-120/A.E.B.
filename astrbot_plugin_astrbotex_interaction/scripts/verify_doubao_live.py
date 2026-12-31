@@ -149,7 +149,16 @@ async def run(mode, pcm, config, output=None):
         if response is not None:
             result["http"] = response.status_code
             try:
-                result["code"] = error_code(json.loads(response.body))
+                body = json.loads(response.body)
+                result["code"] = error_code(body)
+                # Classify confirmed gateway messages only. Unknown messages
+                # may contain request headers or account information.
+                error = body.get("error") if isinstance(body, dict) else None
+                message = error.get("message") if isinstance(error, dict) else None
+                if response.status_code == 401 and message == "Invalid X-Api-Key":
+                    result["reason"] = "invalid_api_key"
+                elif response.status_code == 400 and message == "app key not found in header or query":
+                    result["reason"] = "missing_api_key"
             except (ValueError, TypeError):
                 pass
         elif getattr(exc, "code", None):

@@ -76,6 +76,25 @@ def test_rejected_handshake_has_no_credentials(monkeypatch):
     assert "only-a-test" not in json.dumps(result)
 
 
+@pytest.mark.parametrize("status,code,message,reason", [
+    (401, "45000010", "Invalid X-Api-Key", "invalid_api_key"),
+    (400, "45000000", "app key not found in header or query", "missing_api_key"),
+    (401, "45000010", "only-a-test", None),
+])
+def test_handshake_diagnostics(monkeypatch, status, code, message, reason):
+    def deny(conn, request):
+        payload = {"error": {"code": code, "message": message}}
+        return Response(status, "Rejected", Headers(), json.dumps(payload).encode())
+
+    async def handler(ws):
+        raise AssertionError("unexpected upgrade")
+
+    result = check(monkeypatch, "basic", handler, process_request=deny)
+    assert result["http"] == status and result["code"] == code
+    assert result.get("reason") == reason and result["frames"] == 0
+    assert "only-a-test" not in json.dumps(result)
+
+
 def test_rejected_session_preserves_only_numeric_error(monkeypatch):
     async def handler(ws):
         await ws.recv()
