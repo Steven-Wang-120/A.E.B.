@@ -13,7 +13,7 @@ URL = "wss://openspeech.bytedance.com/api/v3/duplex/realtime/dialogue"
 class Doubao:
     def __init__(self, config):
         self.model = config.get("duplex_model", "1.2.6.1")
-        self.voice = config.get("duplex_voice", "zh_male_xiaotian_jupiter_bigtts")
+        self.voice = config.get("duplex_voice", "zh_female_xiaohe_jupiter_bigtts")
         self.socket = None
         self.lock = asyncio.Lock()
         self.text = ""

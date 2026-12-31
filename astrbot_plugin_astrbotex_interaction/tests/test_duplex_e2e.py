@@ -110,18 +110,34 @@ def test_duplex_vertical_slice(monkeypatch):
                 assert [e["payload"]["text"] for e in ex.get_voice_status()["events"]] == ["查一下", "测试"]
                 assert cloud[0]["call_id"] == "abc"
                 assert "测试进度" in cloud[0]["content"][0]["text"]
+                for _ in range(150):
+                    metrics = ex.get_voice_status()["metrics"]
+                    if metrics.get("output_ms"):
+                        break
+                    await asyncio.sleep(.01)
+                assert metrics["input_ms"] >= 20 and metrics["output_ms"] == 20
+                assert 0 <= metrics["first_audio_ms"] < 1500
                 ex.voice_control("interrupt")
                 for _ in range(100):
                     if "cancel" in cloud:
                         break
                     await asyncio.sleep(.01)
                 assert "cancel" in cloud
+                old = listener.active
+                listener.worker.cancel()
+                for _ in range(500):
+                    if len(played) == 2 and device.output is None:
+                        break
+                    await asyncio.sleep(.01)
+                assert listener.active and listener.active[1] != old[1]
+                assert played == [b"\x04\0"*320] * 2
+                assert [item["call_id"] for item in cloud if isinstance(item, dict)] == ["abc", "abc"]
             finally:
                 await asyncio.to_thread(ex.on_runtime_stop)
                 await asyncio.sleep(.05)
                 await listener.close()
             assert not device.running.is_set()
             assert not ex.get_voice_status()["worker_running"]
-            assert "closed" in cloud
+            assert cloud.count("closed") == 2
 
     asyncio.run(run())

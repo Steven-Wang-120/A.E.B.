@@ -77,6 +77,38 @@ class AdmissionTests(unittest.IsolatedAsyncioTestCase):
         await self.plugin.ex_task(item)
         return self.plugin.task_store.active_tasks()[0], item
 
+    async def test_duplex_task_uses_bound_host_event_and_requires_one_confirmation(self):
+        from astrbot_plugin_astrbotex_interaction.duplex.host import ORIGIN
+        from astrbot_plugin_astrbotex_interaction.duplex.tasks import Tasks
+        with self.assertRaises(TaskError):
+            self.plugin.duplex_event("unbound")
+        self.plugin._adapter = plugin_module.AstrBotEXPlatformAdapter({}, {}, asyncio.Queue())
+        self.plugin.task_peer_id = "ex-trusted"
+        proposal = asyncio.Queue()
+
+        async def send(kind, **fields):
+            if kind == "proposal" and fields.get("token"):
+                proposal.put_nowait(fields)
+
+        tasks = Tasks(self.plugin, send)
+        job = asyncio.create_task(tasks.invoke("robot_task", {"operation": "create", "text": "demo"}))
+        try:
+            item = await asyncio.wait_for(proposal.get(), 2)
+            self.assertEqual(self.plugin.task_store.active_tasks(), [])
+            tasks.confirm(item["token"])
+            tasks.confirm(item["token"])
+        finally:
+            if proposal.empty() and tasks.pending and not tasks.pending[1].done():
+                tasks.invalidate()
+        result = await job
+        saved = self.plugin.task_store.get(result["task_id"])
+        self.assertEqual(saved["session_id"], ORIGIN)
+        self.assertEqual(saved["user_id"], "astrbotex_duplex")
+        self.assertEqual(saved["robot_id"], "robot-from-config")
+        self.assertEqual(len(self.plugin.task_store.active_tasks()), 1)
+        self.assertEqual(self.public, [])
+        self.assertFalse(result["verified"])
+
     async def test_real_admin_metadata_and_Host_command_filter(self):
         from astrbot.core.star.star_handler import star_handlers_registry
         from astrbot.core.star.filter.permission import PermissionType, PermissionTypeFilter

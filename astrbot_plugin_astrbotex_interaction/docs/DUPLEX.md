@@ -34,9 +34,21 @@ python -c "import zmq; p,s=zmq.curve_keypair(); print('public',p.decode()); prin
 | 2 通道 | test_duplex_wire.py 使用真实 CURVE 套接字，拒绝错误私钥，验证重复连接、回执、打断 | 跨机弱网和物理掉线 |
 | 3 Provider | test_duplex_session.py 验证注册、重复调用去重、突发音频打断、丢弃迟到帧及回执后写历史 | 长时会话和厂商限流 |
 | 4 豆包 | test_duplex_doubao.py 使用本地 WebSocket 服务验证请求、回包、取消、关闭 | 账号权限、真实工具协议、首音时延、费用 |
-| 5 AstrBot | test_duplex_host.py 模拟上下文验证人格、历史、专家与只读工具注销 | 与实际部署版本、记忆插件对接 |
+| 5 AstrBot | test_duplex_host.py 覆盖两版人格接口、专家与只读工具注销。verify_duplex_history.py 使用 AstrBot 4.26.7 真实 ConversationManager、会话锁与 SQLite | 在部署环境验证选定人格和第三方记忆插件 |
 | 6 任务 | test_duplex_tasks.py 真实 SQLite 和 HostTaskOperations，模拟协调器和反馈，验证授权、重连及证据 | 原有完整规划器、EX 决策服务、设备安全停机 |
-| 7 语音页及联调 | EX 语音页 HTTP、鉴权、互斥测试及 test_duplex_e2e.py 覆盖 EX 插件线程、真实双向加密传输、本地云端替身和合成声卡 | 浏览器实操、现场压力与成本 |
+| 7 语音页及联调 | EX 语音页 HTTP、鉴权、互斥测试与 Edge 页面保存回读。test_duplex_e2e.py 覆盖 EX 插件线程、真实双向加密传输、本地模型替身、合成声卡和强制断线重连 | 现场压力与成本 |
+
+### 验收记录
+
+| 检查 | 实测结果 |
+| --- | --- |
+| EX 语音、交互、管理鉴权、插件和 Edge 浏览器 | 103 项通过，含浏览器设置保存与重载，使用隔离数据目录 |
+| A.E.B 双工与任务定向回归 | 81 项通过，含 AstrBot 4.26.7 实际事件绑定、规划工具、任务存储与跨仓连接 |
+| 独立宿主验证 | 使用真实 PersonaManager、ConversationManager 和临时 SQLite。会话人格、两轮写入、重新读取和切换会话后拒绝迟到写入均通过 |
+| 60 秒离线连续运行 | 一条会话完成 60 轮，300 个下行播放帧，60 次播放后记录，6 组重复调用各只回传一次 |
+| 扩大回归范围 | 在 A.E.B 任务定向测试基础上纳入原 test_task_admission.py 和 test_chat_tasks.py 全部用例，93 项通过、11 项失败。用相同依赖在基线 ccf1e15 单独执行这两个文件，12 项通过、同名 11 项失败。两组结果有重叠，不能相加 |
+
+已知旧用例集中在非管理员任务准入、任务归属和聊天工具可用性。保留既有操作员权限校验，未把这些用例标记为跳过。未连接 JetMax，未开麦，未调用付费服务。未验收线上打断表现、误唤醒率、真实工具协议、长时间运行费用或硬件动作。
 
 ### 离线复现
 
@@ -47,12 +59,22 @@ $env:ASTREX_ROOT = (Resolve-Path ./AstrbotEX-duplex).Path
 $env:PYTHONPATH = "$env:ASTREX_ROOT;$((Resolve-Path ./AEB-duplex).Path);$env:PYTHONPATH"
 $a = "./AEB-duplex/astrbot_plugin_astrbotex_interaction"
 $e = "./AstrbotEX-duplex"
-$duplex = (Get-ChildItem "$a/tests/test_duplex_*.py").FullName
-python -m pytest -q $duplex "$a/tests/test_task_store.py" "$a/tests/test_task_coordinator.py" "$e/tests/test_duplex_audio.py" "$e/tests/test_voice_dashboard.py" "$e/tests/test_voice_dashboard_http.py" "$e/tests/test_portable_voice.py" "$e/tests/test_interaction_core.py" "$e/tests/test_interaction_status.py"
+$duplex = (Get-ChildItem "$a/tests/test_duplex_*.py" -Exclude test_duplex_soak.py).FullName
+python -m pytest -q $duplex "$a/tests/test_task_store.py" "$a/tests/test_task_coordinator.py" "$a/tests/test_planning_tools.py" "$a/tests/test_task_turn_sync.py" "$a/tests/test_host_foundation.py" "$a/tests/test_task_contracts.py" "$a/tests/test_task_admission.py::AdmissionTests::test_duplex_task_uses_bound_host_event_and_requires_one_confirmation"
+python -m pytest -q "$e/tests/test_duplex_audio.py" "$e/tests/test_voice_dashboard.py" "$e/tests/test_voice_dashboard_http.py" "$e/tests/test_portable_voice.py" "$e/tests/test_interaction_core.py" "$e/tests/test_interaction_status.py" "$e/tests/test_duplex_browser.py" "$e/tests/test_local_plugins_config.py" "$e/tests/test_dashboard_auth.py" "$e/tests/test_plugin_actor.py"
+$env:DUPLEX_SOAK_ROUNDS = "60"
+python -m pytest -q -s "$a/tests/test_duplex_soak.py"
 node --check "$e/dashboard/app.js"
+python "$a/scripts/verify_duplex_history.py"
 ```
 
-当前 Windows 测试环境缺少 astrbot。旧测试 test_provider_timeout_limit_waits_for_user 在原提交 ccf1e15 和本分支均失败，跟踪显示 run_planning_turn 导入 astrbot 时触发 ModuleNotFoundError，先于模拟超时返回 planning_failed。请在项目指定的完整宿主环境重跑。Windows 上 pyzmq 使用 Tornado 补充事件循环支持，会输出提示。
+初次在缺少 astrbot 的解释器中测试时，旧测试 test_provider_timeout_limit_waits_for_user 在原提交 ccf1e15 和本分支均失败。使用隔离的 AstrBot 4.26.7 环境重跑后通过。Windows 上 pyzmq 使用 Tornado 补充事件循环支持，会输出提示。
+
+额外测试使用以下环境变量。
+
+- DUPLEX_SOAK_ROUNDS 控制 test_duplex_soak.py 的持续轮数。每秒一轮，每十轮重复发送同一个工具调用，检查只回传一次。测试只连接本地替身，不使用云端密钥或物理设备。
+- 将 DUPLEX_BROWSER 设为 Chromium 或 Edge 可执行文件路径，并确保 Node 可加载 Playwright。运行 EX 的 tests/test_duplex_browser.py，会建立临时认证服务并检查页面切换、配置持久化和开麦状态。DUPLEX_SCREENSHOT 可选，指定截图文件。
+- 语音页按当前媒体连接显示已发送和接收的音频时长，最近一次转写完成到首包音频的间隔不含前端断句和声卡延迟。费用以厂商用量记录为准。
 
 ### 建议的现场放行步骤
 

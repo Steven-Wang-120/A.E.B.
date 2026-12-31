@@ -1,4 +1,5 @@
 """Narrow AstrBot adapter. Never publish a second incoming text chat event."""
+import inspect
 import json
 import re
 from types import SimpleNamespace
@@ -41,7 +42,22 @@ class Host:
         manager = getattr(self.context, "persona_manager", None)
         persona = None
         if manager and hasattr(manager, "resolve_selected_persona"):
-            _, persona, _ = await manager.resolve_selected_persona(umo=ORIGIN, platform_name="astrbotex")
+            resolve = manager.resolve_selected_persona
+            options = {"umo": ORIGIN, "platform_name": "astrbotex"}
+            parameters = inspect.signature(resolve).parameters
+            # AstrBot 4.26.7 takes the conversation override and returns four
+            # fields. Newer hosts resolve it internally and return three.
+            if "conversation_persona_id" in parameters:
+                conversations = self.context.conversation_manager
+                cid = await conversations.get_curr_conversation_id(ORIGIN)
+                current = await conversations.get_conversation(ORIGIN, cid) if cid else None
+                if current and current.user_id != ORIGIN:
+                    raise ValueError("duplex conversation owner mismatch")
+                options["conversation_persona_id"] = getattr(current, "persona_id", None)
+            if "provider_settings" in parameters:
+                options["provider_settings"] = self.context.get_config(ORIGIN).get("provider_settings", {})
+            selection = await resolve(**options)
+            persona = selection[1]
         elif manager and hasattr(manager, "get_default_persona_v3"):
             persona = await manager.get_default_persona_v3(ORIGIN)
         prompt = (persona or {}).get("prompt", "")

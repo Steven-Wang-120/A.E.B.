@@ -94,7 +94,12 @@ class Listener:
                 continue
 
     async def _serve(self, key, queue):
+        ready = asyncio.Event()
+
         async def send(kind, *data, **fields):
+            # A resumed task can produce a snapshot as soon as its watcher
+            # starts. The DEALER expects the handshake before any event.
+            await ready.wait()
             if key != self.active:
                 raise ConnectionError("expired session")
             await self._send(key, kind, *data, **fields)
@@ -103,7 +108,8 @@ class Listener:
         try:
             session = self.factory(send)
             await asyncio.wait_for(session.start(), 18)
-            await send("ready")
+            await self._send(key, "ready")
+            ready.set()
             while True:
                 msg, data = await asyncio.wait_for(queue.get(), 4)
                 if msg["type"] == "ping":
@@ -114,6 +120,7 @@ class Listener:
             log.warning("Duplex disconnected (%s)", type(exc).__name__)
         finally:
             self.active = None
+            ready.set()
             try:
                 await self._send(key, "closed")
             except (zmq.ZMQError, TimeoutError):

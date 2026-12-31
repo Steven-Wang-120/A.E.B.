@@ -8,6 +8,24 @@ from astrbot_plugin_astrbotex_interaction.task_store import TaskStore
 from astrbot_plugin_astrbotex_interaction.tests.test_task_store import authority
 
 
+def test_interruption_revokes_operator_token():
+    async def run():
+        plugin = Mock()
+        plugin._host_task_context = AsyncMock(return_value=HostTaskContext(authority(), b"peer", "m1", "s", 1, "p"))
+        send = AsyncMock()
+        tasks = Tasks(plugin, send)
+        job = asyncio.create_task(tasks.invoke("robot_task", {"operation": "create", "text": "模拟任务"}))
+        await asyncio.sleep(.01)
+        token = send.await_args.kwargs["token"]
+        tasks.invalidate()
+        tasks.confirm(token)
+        with pytest.raises(asyncio.CancelledError):
+            await job
+        plugin.task_coordinator.wake.assert_not_called()
+        assert not tasks.pending
+    asyncio.run(run())
+
+
 def test_admission_feedback_and_reconnect():
     async def run():
         store = TaskStore(":memory:")

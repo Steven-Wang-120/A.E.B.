@@ -4,7 +4,7 @@
   "duplex_port": {"description":"双工独立音频端口","type":"int","default":8775},
   "duplex_provider": {"description":"双工提供商","type":"string","default":"doubao"},
   "duplex_model": {"description":"双工模型","type":"string","default":"1.2.6.1"},
-  "duplex_voice": {"description":"双工音色","type":"string","default":"zh_male_xiaotian_jupiter_bigtts"},
+  "duplex_voice": {"description":"双工音色","type":"string","default":"zh_female_xiaohe_jupiter_bigtts"},
   "duplex_history": {"description":"读取和写入双工专用 AstrBot 会话","type":"bool","default":false},
   "duplex_expert": {"description":"允许咨询当前 AstrBot 文字模型","type":"bool","default":false},
   "duplex_tasks": {"description":"允许在 EX 语音页确认 HostTask 操作","type":"bool","default":false},

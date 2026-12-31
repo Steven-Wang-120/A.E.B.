@@ -5,6 +5,27 @@ from unittest.mock import AsyncMock, Mock
 from astrbot_plugin_astrbotex_interaction.duplex import host
 
 
+def test_astrbot_4267_persona_signature():
+    async def run():
+        plugin = Mock(duplex_readers={}, plugin_config={})
+        ctx = plugin.context
+        ctx.get_config.return_value = {"provider_settings": {"default_personality": "fallback"}}
+        ctx.conversation_manager.get_curr_conversation_id = AsyncMock(return_value="cid")
+        ctx.conversation_manager.get_conversation = AsyncMock(
+            return_value=Mock(user_id=host.ORIGIN, persona_id="chosen"))
+
+        async def resolve(*, umo, conversation_persona_id, platform_name, provider_settings=None):
+            assert umo == host.ORIGIN and platform_name == "astrbotex"
+            assert conversation_persona_id == "chosen"
+            assert provider_settings["default_personality"] == "fallback"
+            return "chosen", {"prompt": "会话人格"}, None, False
+
+        ctx.persona_manager.resolve_selected_persona = resolve
+        instructions, tools = await host.Host(plugin, AsyncMock()).prepare()
+        assert "会话人格" in instructions and not tools
+    asyncio.run(run())
+
+
 def test_context_and_plugins(monkeypatch):
     async def run():
         plugin = Mock(duplex_readers={}, plugin_config={"duplex_history": True, "duplex_expert": True})

@@ -49,7 +49,9 @@ class Tasks:
         verified = bool(status == "completed" and task.get("completion_evidence_seq")
                         and task["steps"] and all(s["status"] == "completed" for s in task["steps"]))
         return {"task_id": self.task_id, "status": "unverified" if status == "completed" and not verified else status,
-                "step": task["active_step"], "seq": task["last_event_seq"], "verified": verified}
+                "step": task["active_step"], "seq": task["last_event_seq"], "verified": verified,
+                "completed": sum(s["status"] == "completed" for s in task["steps"]),
+                "total": len(task["steps"])}
 
     async def watch(self):
         while not self.authority:

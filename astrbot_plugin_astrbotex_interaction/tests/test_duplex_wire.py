@@ -27,6 +27,8 @@ def test_encrypted_audio(monkeypatch):
 
         async def start(self):
             events.append("start")
+            self.snapshot = asyncio.create_task(self.send("task", status="resume_review"))
+            await asyncio.sleep(.01)
 
         async def receive(self, msg, data):
             if data:
@@ -39,9 +41,11 @@ def test_encrypted_audio(monkeypatch):
                 await self.send("flush", stream=1)
 
         async def close(self):
+            await self.snapshot
             events.append("closed")
 
     controls = queue.Queue()
+    reports = []
 
     class Device:
         stream_id = 1
@@ -83,7 +87,8 @@ def test_encrypted_audio(monkeypatch):
             monkeypatch.setenv("ASTREX_DUPLEX_SECRET", legit)
             for _ in range(2):
                 stop.clear()
-                await asyncio.wait_for(stream(endpoint, Device, stop, controls, lambda *_: None), 4)
+                await asyncio.wait_for(stream(endpoint, Device, stop, controls,
+                    lambda kind, msg: reports.append(kind)), 4)
                 await asyncio.wait_for(asyncio.gather(server.worker, return_exceptions=True), 1)
         finally:
             await server.close()
@@ -92,3 +97,4 @@ def test_encrypted_audio(monkeypatch):
     with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
         runner.run(scenario())
     assert events == ["start", "pcm", "played", "cut", "cut", "closed"] * 2
+    assert [k for k in reports if k in ("ready", "task")] == ["ready", "task"] * 2
