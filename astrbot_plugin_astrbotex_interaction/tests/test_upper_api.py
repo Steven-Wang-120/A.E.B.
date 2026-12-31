@@ -856,7 +856,13 @@ class SchemaTests(unittest.TestCase):
         schema = json.loads(path.read_text(encoding="utf-8"))
         jetmax_fields = {"jetmax_enabled", "jetmax_control_port", "jetmax_peer_id",
                          "jetmax_robot_id", "jetmax_route_ref"}
-        self.assertEqual(set(schema), set(upper_api.SETTING_FIELDS) | jetmax_fields | {"routing_api_key"})
+        duplex_fields = {"duplex_enabled", "duplex_provider", "duplex_model", "duplex_voice",
+                         "duplex_history", "duplex_expert", "duplex_tasks", "duplex_port", "duplex_bind_host"}
+        self.assertEqual(set(schema), set(upper_api.SETTING_FIELDS) | jetmax_fields
+                         | duplex_fields | {"routing_api_key"})
+        for name in ("duplex_enabled", "duplex_history", "duplex_expert", "duplex_tasks"):
+            self.assertIs(schema[name]["default"], False)
+        self.assertEqual(schema["duplex_bind_host"]["default"], "127.0.0.1")
         for name, entry in schema.items():
             self.assertIn(entry.get("type"), ("bool", "string", "text", "int", "float"), name)
             self.assertIn("default", entry, name)

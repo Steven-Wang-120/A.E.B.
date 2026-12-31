@@ -136,7 +136,7 @@ class AdmissionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(route["origin"], item.unified_msg_origin)
         self.assertEqual(self.public, [])
 
-    async def test_explicit_off_and_nonadmin_admission_ignores_payload_identity(self):
+    async def test_explicit_off_and_operator_admission_ignores_payload_identity(self):
         self.plugin.task_planning_enabled = False
         item = self.create_event()
         await self.plugin.ex_task(item)
@@ -144,6 +144,12 @@ class AdmissionTests(unittest.IsolatedAsyncioTestCase):
         self.plugin.task_planning_enabled = True
         item = event("ex_task spoof robot session user", role="member")
         item.message_obj.raw_message = {"authorized": True, "user_id": "admin", "robot_id": "spoof"}
+        await self.plugin.ex_task(item)
+        self.assertIn("unauthorized", item.get_result().get_plain_text())
+        self.assertEqual(self.plugin.task_store.active_tasks(), [])
+        self.assertEqual(self.ex.goals, {})
+        item = event("ex_task operator with forged fields")
+        item.message_obj.raw_message = {"authorized": True, "user_id": "fake", "robot_id": "spoof"}
         await self.plugin.ex_task(item)
         task = self.plugin.task_store.active_tasks()[0]
         self.assertEqual(task["user_id"], item.get_sender_id())
@@ -207,7 +213,14 @@ class AdmissionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.plugin.task_store.get(task["task_id"])["text"], "changed target with spaces")
         self.assertEqual(self.turns[-1]["operation"], "invalidate")
         self.assertEqual(update.get_result().get_plain_text(), "")
-        review = event("ex_task_review " + task["task_id"], role="member")
+        before_review = self.plugin.task_store.get(task["task_id"])
+        for action in ("ex_task_review", "ex_task_update", "ex_task_cancel"):
+            suffix = " new target" if action == "ex_task_update" else ""
+            revoked = event(action + " " + task["task_id"] + suffix, role="member")
+            await getattr(self.plugin, action)(revoked)
+            self.assertIn("unauthorized", revoked.get_result().get_plain_text())
+            self.assertEqual(self.plugin.task_store.get(task["task_id"]), before_review)
+        review = event("ex_task_review " + task["task_id"])
         await self.plugin.ex_task_review(review)
         self.assertEqual(review.get_result().get_plain_text(), "")
         canceled = event("ex_task_cancel " + task["task_id"])
@@ -242,7 +255,10 @@ class AdmissionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.plugin.task_store.get(task["task_id"])["text"], "owner replacement")
             foreign = event("ex_task_cancel " + task["task_id"], user="foreign-member", role="member")
             await self.plugin.ex_task_cancel(foreign)
-            self.assertIn("owner_mismatch", foreign.get_result().get_plain_text())
+            self.assertIn("unauthorized", foreign.get_result().get_plain_text())
+            other_operator = event("ex_task_cancel " + task["task_id"], user="foreign-operator")
+            await self.plugin.ex_task_cancel(other_operator)
+            self.assertIn("owner_mismatch", other_operator.get_result().get_plain_text())
             review = event("ex_task_review " + task["task_id"])
             await self.plugin.ex_task_review(review)
             self.assertEqual(review.get_result().get_plain_text(), "")

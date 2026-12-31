@@ -492,6 +492,8 @@ class UpperCompositionTests(unittest.IsolatedAsyncioTestCase):
         plugin = self.build(config=self.enabled_config(control_enabled=True, control_port=free_port()))
         await plugin.initialize()
         components = self.factory.components[0]
+        if plugin.task_store is not None:
+            self.addCleanup(plugin.task_store.close)
         plugin.task_store = None
 
         await plugin.terminate()
@@ -616,8 +618,7 @@ class UpperCompositionTests(unittest.IsolatedAsyncioTestCase):
         pipeline = self.factory.components[0].pipeline
         from astrbot_plugin_astrbotex_interaction.task_store import TaskStore
 
-        store = TaskStore(str(Path(self.tmp.name) / "legacy.db"))
-        self.addCleanup(store.close)
+        store = plugin.task_store or TaskStore(str(Path(self.tmp.name) / "legacy.db"))
         item = platform_event("这条被旧任务占用")
         from astrbot_plugin_astrbotex_interaction.task_models import TaskAuthority
 
@@ -728,6 +729,7 @@ class UpperCompositionTests(unittest.IsolatedAsyncioTestCase):
         pipeline = self.factory.components[0].pipeline
         channel = FakeTextChannel()
         plugin.text_channel = channel
+        plugin._adapter = plugin_module.AstrBotEXPlatformAdapter({}, {}, asyncio.Queue())
         item = ex_event("语音转出来的文字", adapter=plugin._adapter)
 
         await plugin.take_over_upper_input(item)

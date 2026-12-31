@@ -123,8 +123,8 @@ class ChatTaskTests(unittest.IsolatedAsyncioTestCase):
         self.plugin.task_store.close()
         self.tmp.cleanup()
 
-    def item(self, text="please do bounded work", user="member-a", message="message-1"):
-        item = event(text, role="member", user=user)
+    def item(self, text="please do bounded work", user="member-a", message="message-1", role="admin"):
+        item = event(text, role=role, user=user)
         item.message_obj.message_id = message
         return item
 
@@ -141,7 +141,31 @@ class ChatTaskTests(unittest.IsolatedAsyncioTestCase):
         if workers:
             await asyncio.wait_for(asyncio.gather(*workers), 3)
 
-    async def test_nonadmin_ordinary_tool_intent_runs_real_Host_and_current_goal(self):
+    async def test_member_has_no_control_tool_or_capability_request(self):
+        item = self.item(role="member")
+        item.message_obj.raw_message = {"authorized": True, "role": "admin"}
+        for mode in ("decision", "legacy"):
+            self.cap["control_mode"] = mode
+            request, tool = await self.tool(item)
+            self.assertIsNone(tool)
+            self.assertIsNone(request.func_tool.get_tool("submit_astrbotex_proposal"))
+            legacy = self.shared.get_tool("submit_astrbotex_proposal")
+            result = json.loads(await legacy.call(self.wrapper(item), context_id="test", commands=[]))
+            self.assertEqual(result, {"ok": False, "error": "unauthorized"})
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.plugin.task_store.active_tasks(), [])
+
+    async def test_operator_revocation_after_offer_blocks_tool(self):
+        item = self.item()
+        _, tool = await self.tool(item)
+        item.role = "member"
+        for context in (None, self.wrapper(item)):
+            result = json.loads(await tool.call(context, operation="create", text="three steps"))
+            self.assertEqual(result, {"ok": False, "error": "unauthorized"})
+        self.assertEqual(self.plugin.task_store.active_tasks(), [])
+        self.assertEqual(self.ex.goals, {})
+
+    async def test_operator_ordinary_tool_intent_runs_real_Host_and_current_goal(self):
         item = self.item()
         request, tool = await self.tool(item)
         self.assertIsInstance(tool, plugin_module.ManageAstrBotEXTaskTool)
@@ -195,7 +219,10 @@ class ChatTaskTests(unittest.IsolatedAsyncioTestCase):
         self.cap["control_mode"] = "decision"
         stale = self.shared.get_tool("submit_astrbotex_proposal")
         result = json.loads(await stale.call(None, context_id="legacy-context", commands=[]))
-        self.assertFalse(result["ok"])
+        self.assertEqual(result, {"ok": False, "error": "unauthorized"})
+        self.assertNotIn("bridge.proposal.submit", [call[0] for call in self.calls])
+        result = json.loads(await stale.call(self.wrapper(self.item()), context_id="legacy-context", commands=[]))
+        self.assertEqual(result, {"ok": False, "error": "control_mode_decision"})
         self.assertEqual(self.ex.goals, {})
 
     async def test_disabled_missing_ambiguous_provider_or_execution_ready_safe(self):

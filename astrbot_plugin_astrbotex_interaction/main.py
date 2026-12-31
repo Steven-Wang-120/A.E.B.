@@ -332,8 +332,9 @@ class SubmitAstrBotEXProposalTool(FunctionTool[AstrAgentContext]):
     ) -> ToolExecResult:
         if self.plugin is None:
             return "AstrBotEX ZeroMQ transport is not initialized."
-        if not self.plugin._control_operator(context.context.event):
-            return "AstrBotEX control is restricted to operators."
+        event = getattr(getattr(context, "context", None), "event", None)
+        if not self.plugin._control_operator(event):
+            return json_dumps({"ok": False, "error": "unauthorized"})
         result = await self.plugin.request_text(
             "bridge.proposal.submit",
             {
@@ -375,7 +376,9 @@ class ManageAstrBotEXTaskTool(FunctionTool[AstrAgentContext]):
             operation = kwargs.get("operation")
             if operation not in {"create", "update", "cancel", "review"}:
                 raise TaskError("invalid_host_operation")
-            event = context.context.event
+            event = getattr(getattr(context, "context", None), "event", None)
+            if event is None:
+                raise TaskError("unauthorized")
             if (event.unified_msg_origin != self.host_context.authority.session_id
                     or event.get_sender_id() != self.host_context.authority.user_id
                     or getattr(event.message_obj, "message_id", "") != self.host_context.message_id):
@@ -1500,10 +1503,10 @@ class AstrBotEXInteractionPlugin(star.Star):
         if errors:
             self._upper_unavailable = errors[0]
 
-    def _control_operator(self, event: AstrMessageEvent) -> bool:
+    def _control_operator(self, event: AstrMessageEvent | None) -> bool:
         if isinstance(event, AstrBotEXMessageEvent):
-            return event._adapter is self._adapter
-        return event is not None and event.is_admin()
+            return self._adapter is not None and event._adapter is self._adapter
+        return isinstance(event, AstrMessageEvent) and event.is_admin()
 
     def _upper_input_draft(self, event: AstrMessageEvent, text: str) -> dict[str, Any]:
         """Build the keyword arguments of ``TrustedUpperInput.issue``.
@@ -2218,8 +2221,8 @@ class AstrBotEXInteractionPlugin(star.Star):
             return
         if event is None or getattr(req, "private_planning", False) or event.get_extra("private_planning", False):
             return
-        if event.get_extra("upper_handled", False):
-            # Defence in depth: the upper chain must not also install legacy task tools.
+        if event.get_extra("upper_handled", False) or not self._control_operator(event):
+            # Leave unrelated tools intact. Never offer the global legacy tool to a non-operator.
             original = req.func_tool
             req.func_tool = ToolSet(list(original.tools) if original else [])
             req.func_tool.remove_tool("submit_astrbotex_proposal")
