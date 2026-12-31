@@ -10,6 +10,8 @@ EX 的可选插件 astrbotex_voice_duplex 持有声卡。A.E.B 的 duplex 包持
 
 本轮回归与合成语音验收见[断句、旁人响应与快速降音](DUPLEX_TURNS.md)。前期记录保留原始失败数据。
 
+使用合成语音验证会话、只读工具和 HostTask 的步骤及实测结果见[双工语音闭环验收](DUPLEX_CLOSURE.md)。
+
 1. 在 AstrBot 插件环境安装 requirements.txt。EX 按对应插件 README 安装依赖。两端分别在受保护的本地终端运行一次下方命令，各保管自己的私钥，只交换公钥。避免将终端输出写入日志或仓库。
 
 ```sh
@@ -25,7 +27,7 @@ python -c "import zmq; p,s=zmq.curve_keypair(); print('public',p.decode()); prin
 3. 可选 duplex_history 通过现有 public_turn 读取双工专用会话 astrbotex:FriendMessage:duplex_default 的近期公开文本，连同人格发送给模型。仅在用户转写、助手文本和对应播放回执都齐备后写入。切换会话后需重连。没有自动合并 QQ 等其他身份的历史。duplex_expert 提供 ask_expert，经当前文字供应商生成建议。未授权任何执行工具。
 4. 需要复用记忆或查询插件时，由受信任插件调用 A.E.B 实例的 `register_duplex_reader("read_memory", "查找当前用户的公开记忆", handler)`。handler 为异步函数，接收 origin 和 query，返回允许向用户和云端公开的纯文本。卸载时调用返回的注销函数，新增工具在下次连线生效。仅接入只读实现，未自动导出全部 AstrBot 工具或消息钩子。
 5. 启用 duplex_tasks 前需完成原有 EX 平台、HostTask、规划供应商和执行权限配置，显式指定 ASTRBOTEX_TASK_PEER_ID 与 ASTRBOTEX_TASK_ROBOT_ID。模型只能提出 create、update、cancel、review 意图。EX 管理页的确认窗口为 45 秒，每次仅一项。确认前后重新校验绑定与目标，超时、打断、断线使旧提议失效。确认后通过 HostTaskOperations 入库。开麦者身份不能代替管理页确认。
-6. TaskStore 提交变更后唤醒订阅者。A.E.B 复核归属，投影任务状态到 EX，并支持 task_status 查询。wait=true 时最多异步等待下一次变更 15 秒。完成要求已核实的动作证据。断线不会主动重发 Goal，重连后仅查找本身份在途任务。服务重启后沿用 resume_review。豆包通过原 call_id 接收工具结果，不使用虚构回调主动插播。后台状态更新显示在 EX，模型需查询才能获取后续状态。HostTask 原有公开消息与回执机制保留。
+6. TaskStore 提交变更后唤醒订阅者。A.E.B 复核归属，向 EX 提供任务状态，并支持 task_status 查询。wait=true 最多等待下一次进展 15 秒。核对回执期间的 verifying 和全部步骤结束后的短暂 planning 共用原等待期限。证据不足时返回 unverified。只有 verified=true 才能播报完成。断线不会主动重发 Goal，重连后仅查找本身份在途任务。服务重启后沿用 resume_review。豆包通过原 call_id 接收工具结果，不使用虚构回调主动插播。后台状态更新显示在 EX，模型需查询才能获取后续状态。HostTask 原有公开消息与回执机制保留。
 7. 回退时先确认在途任务处置，再停止连续语音，停用 EX 双工插件和 A.E.B 的 duplex_enabled，重载后选回原插件。无需删除或迁移任务记录。
 
 ## 本轮离线验收
