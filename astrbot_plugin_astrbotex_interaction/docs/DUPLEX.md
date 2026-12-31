@@ -1,5 +1,7 @@
 # 双工语音接入与分轮验收
 
+首次评审请从[技术说明与验证范围](DUPLEX_ARCHITECTURE.md)开始。JetMax 现场部署与实测记录表随 [EX #12](https://github.com/Steven-Wang-120/AstrbotEX/pull/12) 提供。
+
 ## 部署边界
 
 EX 的可选插件 astrbotex_voice_duplex 持有声卡。A.E.B 的 duplex 包持有模型长连接、工具权限和当前会话。语音不再经普通聊天入口转发给第二个 LLM。启用专家和任务规划后，文字模型可按需参与。常规 AstrBot 会话、Upper 和旧音频通道保留原有入口。
@@ -43,7 +45,9 @@ python -c "import zmq; p,s=zmq.curve_keypair(); print('public',p.decode()); prin
 | 6 任务 | test_duplex_tasks.py 真实 SQLite 和 HostTaskOperations，模拟协调器和反馈，验证授权、重连及证据 | 原有完整规划器、EX 决策服务、设备安全停机 |
 | 7 语音页及联调 | EX 语音页 HTTP、鉴权、互斥测试与 Edge 页面保存回读。test_duplex_e2e.py 覆盖 EX 插件线程、真实双向加密传输、本地模型替身、合成声卡和强制断线重连 | 现场压力与成本 |
 
-### 验收记录
+### 早期验收记录
+
+以下数字对应早期版本和不同测试子集。最新完整回归与已解决问题见[通知验收](DUPLEX_NOTICES.md)和[历史回归](DUPLEX_TURNS.md)，不能将各阶段的测试数量相加。
 
 | 检查 | 实测结果 |
 | --- | --- |
