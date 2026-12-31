@@ -13,7 +13,7 @@ from .task_contracts import (
     DecisionState, EventsReply, Feedback, GoalSubmit, can_transition,
     require_id, require_sequence, validate_params,
 )
-from .task_models import PlanningTurn, TaskAuthority, TaskError, json_value
+from .task_models import PlanningTurn, TaskAuthority, TaskError, has_completion_evidence, json_value
 from .task_store import TaskStore
 
 
@@ -764,14 +764,7 @@ class TaskCoordinator:
         if goal["payload"]["goal_id"] in {state["active_goal_id"], state["pending_goal_id"]}:
             return
         if status == "succeeded":
-            evidence = fact["details"].get("completion_evidence", {})
-            required = goal["payload"]["completion"].get("required_success_actions", [])
-            if (not isinstance(evidence, dict) or evidence.get("verified") is not True
-                    or evidence.get("goal_id") != fact["goal_id"]
-                    or type(evidence.get("goal_revision")) is not int
-                    or evidence["goal_revision"] != fact["goal_revision"]
-                    or not isinstance(evidence.get("succeeded_actions"), list)
-                    or not set(required).issubset(evidence["succeeded_actions"])):
+            if not has_completion_evidence(goal, fact):
                 return
             task["steps"][index]["status"] = "completed"
             task["active_step"] += 1

@@ -4,7 +4,7 @@ import secrets
 import uuid
 
 from ..host_tasks import HostTaskOperations
-from ..task_models import TaskError
+from ..task_models import TaskError, has_completion_evidence
 from .host import tool
 
 
@@ -23,7 +23,8 @@ class Tasks:
                      "text": {"type": "string", "description": "仅创建或补充任务时提供原始意图"},
                  }, ["operation"]),
             tool("task_status", "查询本会话任务。wait=true 等待下一次进展，最长 15 秒。"
-                 "只有 verified=true 表示完成。", {"wait": {"type": "boolean"}}, []),
+                 "只有 verified=true 表示完成。unverified 表示证据不足，告知用户未核实，本轮不要重复查询。",
+                 {"wait": {"type": "boolean"}}, []),
         ]
 
     def invalidate(self):
@@ -48,7 +49,14 @@ class Tasks:
         status = task["status"]
         verified = bool(status == "completed" and task.get("completion_evidence_seq")
                         and task["steps"] and all(s["status"] == "completed" for s in task["steps"]))
-        return {"task_id": self.task_id, "status": "unverified" if status == "completed" and not verified else status,
+        goal = task.get("current_goal")
+        fact = goal and goal.get("last_feedback")
+        if status == "executing" and fact and fact["status"] == "succeeded":
+            # Receipt persistence and state reconciliation are separate commits.
+            status = "verifying" if has_completion_evidence(goal, fact) else "unverified"
+        elif status == "completed" and not verified:
+            status = "unverified"
+        return {"task_id": self.task_id, "status": status,
                 "step": task["active_step"], "seq": task["last_event_seq"], "verified": verified,
                 "completed": sum(s["status"] == "completed" for s in task["steps"]),
                 "total": len(task["steps"])}
@@ -72,14 +80,29 @@ class Tasks:
 
     async def invoke(self, name, args):
         if name == "task_status":
-            if set(args) - {"wait"} or type(args.get("wait", False)) is not bool:
+            wait = args.get("wait", False)
+            # Doubao may quote booleans. Only this read-only option tolerates it.
+            if isinstance(wait, str):
+                wait = {"true": True, "false": False}.get(wait.strip().lower())
+            if set(args) - {"wait"} or type(wait) is not bool:
                 raise ValueError("invalid status arguments")
-            if args.get("wait") and self.task_id and not self.latest.get("verified"):
+            state = self.snapshot()
+            if not wait or state["status"] not in ("planning", "executing", "canceling", "verifying"):
+                return state
+            now = asyncio.get_running_loop().time
+            deadline = now() + 15
+            while True:
                 try:
-                    await asyncio.wait_for(self.changed.wait(), 15)
+                    await asyncio.wait_for(self.changed.wait(), deadline - now())
                 except TimeoutError:
-                    pass
-            return self.snapshot()
+                    return self.snapshot()
+                state = self.snapshot()
+                # The final receipt can precede finish_planning_turn. Keep the
+                # original deadline while EX still sees every intermediate state.
+                finalizing = (state["status"] == "planning" and state["total"]
+                              and state["completed"] == state["total"])
+                if state["status"] != "verifying" and not finalizing:
+                    return state
         op = args.get("operation")
         if name != "robot_task" or op not in ("create", "update", "cancel", "review"):
             raise ValueError("invalid operation")
