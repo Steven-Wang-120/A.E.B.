@@ -23,6 +23,7 @@ def test_full_duplex_ws(monkeypatch):
             ("response.output_audio.started", {}),
             ("response.output_audio.delta", {"delta": "b2s="}),
             ("response.output_text.done", {"text": "你好啊"}),
+            ("response.done", {"response": {"id": "r1", "usage": {"input_tokens": 42, "output_tokens": 16}}}),
             ("response.output_audio.done", {}),
             ("conversation.item.input_audio_transcription.failed", {}),
         ]:
@@ -34,12 +35,15 @@ def test_full_duplex_ws(monkeypatch):
         async with serve(server, "127.0.0.1", 0) as srv:
             monkeypatch.setattr(doubao, "URL", f"ws://127.0.0.1:{srv.sockets[0].getsockname()[1]}")
             p = create({})
+            usage = []
+            p.on_usage = lambda snapshot, rid: usage.append((rid, snapshot))
             await p.open("persona", [])
             await p.audio(bytes(640))
             assert [(await p.next()).kind for _ in range(4)] == ["speech", "user", "calls", "start"]
             assert (await p.next()).value == b"ok"
             assert (await p.next()).value == "你好啊"
             assert (await p.next()).kind == "end"
+            assert usage == [("r1", {"input_tokens": 42, "output_tokens": 16})]
             failed = await p.next()
             assert failed.kind == "user" and failed.value == ""
             await p.results([("a", {"result": "x"})])

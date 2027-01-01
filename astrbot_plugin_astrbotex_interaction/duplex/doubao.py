@@ -23,6 +23,8 @@ class Doubao:
     def __init__(self, config):
         self.model = config.get("duplex_model", "1.2.6.1")
         self.voice = config.get("duplex_voice", "zh_female_xiaohe_jupiter_bigtts")
+        self.api_key = config.get("duplex_api_key") or os.getenv("DOUBAO_DUPLEX_API_KEY")
+        self.on_usage = None
         self.socket = None
         self.lock = asyncio.Lock()
         self.text = ""
@@ -37,11 +39,18 @@ class Doubao:
         body = json.loads(await self.socket.recv())
         if body.get("type") in ("error", "session.closed"):
             raise DoubaoError(body)
+        if self.on_usage:
+            response = body["response"] if isinstance(body.get("response"), dict) else {}
+            usage = body.get("usage") or response.get("usage")
+            if isinstance(usage, dict):
+                self.on_usage(usage, body.get("response_id") or response.get("id"))
         return body
 
     async def open(self, instructions, tools):
         from websockets.asyncio.client import connect
-        self.socket = await connect(URL, additional_headers={"X-Api-Key": os.environ["DOUBAO_DUPLEX_API_KEY"]},
+        if not self.api_key:
+            raise KeyError("DOUBAO_DUPLEX_API_KEY")
+        self.socket = await connect(URL, additional_headers={"X-Api-Key": self.api_key},
                                     open_timeout=6, close_timeout=2, max_size=1048576, max_queue=16)
         session = {
             "id": str(uuid.uuid4()), "model": self.model, "instructions": instructions, "tools": tools,

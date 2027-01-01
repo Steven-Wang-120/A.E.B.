@@ -38,6 +38,7 @@ class DeliveryWindow:
 class Notifications:
     def __init__(self, session, window):
         self.session = session
+        self.quiet = getattr(session.host, "config", {}).get("duplex_notice_quiet_ms", QUIET * 1000) / 1000
         self.host = session.host
         self.tasks = self.host.tasks
         self.window = window
@@ -131,7 +132,7 @@ class Notifications:
         return (not self.speaking and not s.user and not s.early and not self.tasks.pending
                 and not self.awaiting_drain and not s.tool_jobs
                 and not (s.playing and not s.played) and not s.closing
-                and now - self.last_voice >= QUIET and now - self.last_input < .5)
+                and now - self.last_voice >= self.quiet and now - self.last_input < .5)
 
     def current(self, key):
         auth = self.tasks.authority

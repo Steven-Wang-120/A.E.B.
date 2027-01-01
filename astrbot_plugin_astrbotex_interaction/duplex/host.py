@@ -41,6 +41,7 @@ class Host:
     async def prepare(self):
         manager = getattr(self.context, "persona_manager", None)
         persona = None
+        forced = False
         if manager and hasattr(manager, "resolve_selected_persona"):
             resolve = manager.resolve_selected_persona
             options = {"umo": ORIGIN, "platform_name": "astrbotex"}
@@ -58,8 +59,16 @@ class Host:
                 options["provider_settings"] = self.context.get_config(ORIGIN).get("provider_settings", {})
             selection = await resolve(**options)
             persona = selection[1]
+            forced = len(selection) > 2 and bool(selection[2])
         elif manager and hasattr(manager, "get_default_persona_v3"):
             persona = await manager.get_default_persona_v3(ORIGIN)
+        selected = self.config.get("duplex_persona")
+        # A forced host session rule always wins over the local selection.
+        if selected and not forced:
+            persona = manager.get_persona_v3_by_id(selected)
+            if not persona:
+                raise ValueError("duplex persona unavailable")
+        self.persona = (persona or {}).get("name", "")
         prompt = (persona or {}).get("prompt", "")
         prompt += ("\n你是机器人语音助手。仅回应明确对你说的话，听不清先询问。"
                    "旁人互相交谈、叫其他人的名字或只是在讨论你时保持安静，不调用工具。"
@@ -75,7 +84,9 @@ class Host:
         query = {"query": {"type": "string", "description": "需要查询的问题"}}
         if self.config.get("duplex_expert") is True:
             tools.append(tool("ask_expert", "请文字模型分析复杂问题，不能执行动作", query, ["query"]))
-        self.readers = dict(self.plugin.duplex_readers)
+        disabled = self.config.get("duplex_disabled_readers", [])
+        self.readers = {key: reader for key, reader in self.plugin.duplex_readers.items()
+                        if key not in disabled}
         for name, (description, handler) in self.readers.items():
             tools.append(tool(name, description, query, ["query"]))
         if self.tasks:

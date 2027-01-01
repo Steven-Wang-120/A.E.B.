@@ -2252,3 +2252,35 @@ tbody tr:last-child td {
     scroll-behavior: auto!important
   }
 }
+
+/* Duplex uses the same workspace cards, badges, and theme tokens. */
+#dx-fields { border: 0; min-width: 0; padding: 0; margin: 0 }
+.dx-bar, .dx-grid, .dx-pair, .dx-three { display: grid; gap: 16px; min-width: 0 }
+.dx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px }
+.dx-bar .btn { margin-left: auto }
+.dx-grid, .dx-pair { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.dx-three { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+#panel-duplex .field { display: block; margin-bottom: 14px }
+#panel-duplex .field-inline { display: flex; gap: 8px; align-items: center; margin: 12px 0 }
+#panel-duplex .card-head .field-inline { margin: 0 }
+#panel-duplex .hint, #panel-duplex .stat-word, #panel-duplex .save-state { overflow-wrap: anywhere }
+#panel-duplex .hint { line-height: 1.65 }
+#panel-duplex .stat-word { font-size: clamp(17px,1.6vw,23px) }
+#panel-duplex .badge { flex-shrink: 0 }
+#dx-events { max-height: 300px; overflow-y: auto }
+#dx-events > div { display: grid; gap: 12px; grid-template-columns: 65px 60px 1fr; padding: 8px 0; border-top: 1px solid var(--border) }
+#dx-events b { color: var(--text) }
+#dx-test-result:not(:empty), #dx-alert:not([hidden]) { display: block; margin-top: 12px }
+.dx-rates, .dx-log { margin-top: 16px }
+.dx-save:has(#dx-save:enabled) { position: sticky; bottom: 0 }
+.dx-save { margin-top: 14px; padding: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); z-index: 1 }
+.dx-save .save-state { flex: 1; min-width: 145px }
+@media (max-width: 1000px) {
+  .dx-grid { grid-template-columns: 1fr }
+}
+@media (max-width: 560px) {
+  .dx-three, .dx-pair { grid-template-columns: 1fr; gap: 0 }
+  #panel-duplex .card-head { flex-wrap: wrap }
+  .tabs { overflow-x: auto }
+  .tabs .tab { min-width: 49px }
+}

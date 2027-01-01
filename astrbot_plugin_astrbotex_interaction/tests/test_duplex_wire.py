@@ -103,3 +103,79 @@ def test_encrypted_audio(monkeypatch):
     assert events == ["start", "pcm", "played", "cut", "cut", "closed"] * 2
     assert activity == ["missing", True]
     assert [k for k in reports if k in ("ready", "task")] == ["ready", "task"] * 2
+
+
+@pytest.mark.skipif(not os.getenv("ASTREX_ROOT"), reason="requires EX checkout")
+def test_probe_is_passive_during_idle_and_real_session(monkeypatch):
+    sys.path.insert(0, os.environ["ASTREX_ROOT"])
+    from astrbot_ex.core.audio.transport import probe
+    from astrbot_plugin_astrbotex_interaction.duplex import runtime
+    from astrbot_plugin_astrbotex_interaction.duplex.management import Management
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    import json
+
+    for prefix in ("ASTREX", "AEB"):
+        public, secret = zmq.curve_keypair()
+        monkeypatch.setenv(prefix + "_DUPLEX_PUBLIC", public.decode())
+        monkeypatch.setenv(prefix + "_DUPLEX_SECRET", secret.decode())
+
+    class Provider:
+        async def open(self, *args):
+            pass
+
+        async def next(self):
+            await asyncio.Future()
+
+        async def close(self):
+            pass
+
+    factory = Mock(side_effect=lambda config: Provider())
+    monkeypatch.setattr(runtime, "create", factory)
+
+    async def scenario():
+        plugin = SimpleNamespace(plugin_config={"duplex_port": 0}, duplex_readers={}, context=SimpleNamespace())
+        admin = plugin.duplex_management = Management(plugin)
+        admin.credential = lambda: "local-placeholder"
+        server = plugin.duplex = await runtime.start(plugin)
+        endpoint = server.endpoint
+        try:
+            for _ in range(4):
+                assert admin.read()["runtime"]["phase"] == "idle"
+                result = await probe(endpoint)
+                assert result["model_state"] == "unknown" and result["rtt_ms"] >= 0
+            assert server.worker is None and server.active is None
+            factory.assert_not_called()
+            key = os.environ["ASTREX_DUPLEX_SECRET"]
+            monkeypatch.setenv("ASTREX_DUPLEX_SECRET", zmq.curve_keypair()[1].decode())
+            with pytest.raises((TimeoutError, ConnectionError, zmq.ZMQError)):
+                await asyncio.wait_for(probe(endpoint), .3)
+            monkeypatch.setenv("ASTREX_DUPLEX_SECRET", key)
+            factory.assert_not_called()
+            with zmq.asyncio.Context() as ctx, ctx.socket(zmq.DEALER) as sock:
+                sock.linger = 0
+                sock.curve_secretkey = key.encode()
+                sock.curve_publickey = zmq.curve_public(key.encode())
+                sock.curve_serverkey = os.environ["AEB_DUPLEX_PUBLIC"].encode()
+                sock.connect(endpoint)
+
+                async def send(kind):
+                    await sock.send_json({"type": kind, "sid": "a"*32, "v": 1})
+                    return json.loads(await asyncio.wait_for(sock.recv(), 2))
+
+                assert (await send("open"))["type"] == "ready"
+                worker, active = server.worker, server.active
+                for _ in range(4):
+                    assert (await probe(endpoint))["model_state"] == "online"
+                    assert admin.read()["runtime"]["phase"] == "connected"
+                    assert active == server.active and worker is server.worker and not worker.done()
+                assert (await send("ping"))["model_state"] == "online"
+                assert (await send("close"))["type"] == "closed"
+                await asyncio.gather(worker, return_exceptions=True)
+            assert (await probe(endpoint))["model_state"] == "unknown"
+            assert factory.call_count == 1
+        finally:
+            await server.close()
+
+    with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+        runner.run(scenario())

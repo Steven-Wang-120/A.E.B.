@@ -270,6 +270,22 @@ function handleRequest(fixture, method, endpoint, params, body) {
   const query = params || {};
   const payload = body || {};
 
+  if (endpoint.startsWith("upper/duplex") && fixture.duplex) {
+    const data = fixture.duplex;
+    if (endpoint === "upper/duplex/test") {
+      fixture.probes++;
+      return {ok: true, data: {result: "ok", latency_ms: 86}};
+    }
+    if (endpoint === "upper/duplex/save") {
+      if (payload.revision !== data.revision) return reject("revision_conflict", "版本过期");
+      const {duplex_api_key: key, ...changes} = payload.settings;
+      if (key !== undefined) data.credential = key ? "config" : "env";
+      Object.assign(data.settings, changes);
+      data.revision += "a";
+    }
+    return {ok: true, data};
+  }
+
   if (method === "GET" && endpoint === "upper/settings") {
     return {
       ok: true,
@@ -763,12 +779,84 @@ fakeTest("late initial reads keep editing locked until every draft is loaded", a
   }
 });
 
-fakeTest("boots with five workspace areas and the runtime status chips", async (t) => {
+fakeTest("duplex management preserves drafts, tests explicitly and hides credentials", async (t) => {
+  if (!requireRuntime(t)) return;
+  const fixture = createFixture();
+  fixture.probes = 0;
+  fixture.duplex = {
+    revision: "r1", providers: ["doubao"], credential: "env", readers: ["read_calendar"],
+    personas: ["小月"], reload_required: false,
+    settings: {
+      duplex_provider: "doubao", duplex_voice: "zh_female_xiaohe_jupiter_bigtts", duplex_model: "1.2.6.1",
+      duplex_persona: "", duplex_disabled_readers: [], duplex_wake_words: "", duplex_enabled: true,
+      duplex_bind_host: "127.0.0.1", duplex_port: 8775, duplex_history: false, duplex_expert: false,
+      duplex_tasks: false, duplex_task_notifications: true, duplex_pause_ms: 520, duplex_notice_quiet_ms: 1250,
+      duplex_input_rate: -1, duplex_output_rate: -1, duplex_billing_unit: "minute", duplex_debug_text: false
+    },
+    runtime: {listener:"listening", endpoint:"tcp://127.0.0.1:8775", phase:"closed", elapsed:33,
+      server_key:true, peer_key:true, persona:"小月",
+      metrics:{input_ms:32100, output_ms:8700, model:"1.2.6.1", first_audio_ms:326, cost_cny:null, priced:false},
+      events:[{kind:"助手", at:1700000000000, detail:"<b>正文未记录</b>"}]}
+  };
+  const {context, page, errors} = await openFakePage(runtime.browser, fixture);
+  try {
+    await page.click("#tab-duplex");
+    await page.waitForFunction(() => !document.getElementById("dx-fields").disabled);
+    assert.equal(await page.isDisabled("#dx-task_notifications"), true);
+    assert.equal(await page.textContent("#dx-tokens"), "—");
+    assert.equal(await page.locator("#dx-events b").count(), 0);
+    assert.equal(await page.isDisabled("#dx-save"), true);
+    fixture.duplex.runtime.events[0].detail = "已接收 · 正文未记录";
+    await page.click("#dx-refresh");
+    await page.locator("#dx-events").filter({hasText:"已接收"}).waitFor();
+    await page.screenshot({path:path.join(ARTIFACT_DIR,"duplex-desktop.png"),fullPage:true});
+    await page.fill("#dx-wake_words", "小月");
+    await page.check("#dx-tasks");
+    await page.uncheck("#dx-readers input");
+    await page.selectOption("#dx-persona","小月");
+    await page.fill("#dx-key","test-only");
+    await page.click("#dx-refresh");
+    await page.waitForTimeout(150);
+    assert.equal(await page.inputValue("#dx-wake_words"),"小月");
+    assert.equal(fixture.probes, 0);
+    await page.click("#dx-test");
+    await page.click("#confirm-ok");
+    await page.locator("#dx-test-result").filter({hasText:"86 ms"}).waitFor();
+    assert.equal(fixture.probes,1);
+    assert.equal(fixture.duplex.settings.duplex_wake_words,"");
+    await page.click("#dx-save");
+    await page.waitForFunction(() => document.getElementById("dx-key").value === "");
+    assert.deepEqual(fixture.duplex.settings.duplex_disabled_readers,["read_calendar"]);
+    assert.equal(fixture.duplex.settings.duplex_persona,"小月");
+    assert.equal(fixture.duplex.settings.duplex_wake_words,"小月");
+    assert.equal(fixture.duplex.credential,"config");
+    fixture.duplex.runtime.phase = "connected";
+    await page.click("#dx-refresh");
+    await page.locator("#dx-cloud").filter({hasText:"模型在线"}).waitFor();
+    assert.equal(await page.isDisabled("#dx-test"),true);
+    await page.setViewportSize({width:375,height:810});
+    await page.evaluate(() => {document.documentElement.dataset.theme = "dark";window.scrollTo(0,0);});
+    await page.screenshot({path:path.join(ARTIFACT_DIR,"duplex-dark-mobile.png"),fullPage:true});
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.equal(fixture.probes,1);
+    fixture.duplex.runtime.phase = "closed";
+    fixture.duplex.revision = "another-tab";
+    await page.click("#dx-refresh");
+    await page.locator("#dx-alert").filter({hasText:"其他页面"}).waitFor();
+    assert.equal(await page.isDisabled("#dx-test"), true);
+    assert.equal(await page.isDisabled("#dx-save"), true);
+    assert.deepEqual(errors,[]);
+  } finally {
+    await context.close();
+  }
+});
+
+fakeTest("boots with six workspace areas and the runtime status chips", async (t) => {
   if (!requireRuntime(t)) return;
   const fixture = createFixture();
   const { context, page, errors } = await openFakePage(runtime.browser, fixture);
   try {
-    assert.equal(await page.locator(".tab").count(), 5);
+    assert.equal(await page.locator(".tab").count(), 6);
     assert.equal(await page.textContent("#status-revision"), "rev 1");
     assert.match(await page.textContent("#status-ex-text"), /EX 离线/);
     assert.match(await page.textContent("#status-control-text"), /通道/);

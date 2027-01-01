@@ -14,9 +14,11 @@ MAX_HOLD = 1.6
 
 
 class Session:
-    def __init__(self, provider, host, send, *, wake_words="", notices=None):
+    def __init__(self, provider, host, send, *, wake_words="", notices=None, pause=SHORT_PAUSE):
         self.provider, self.host, self.send = provider, host, send
         self.policy = TurnPolicy(wake_words)
+        self.monitor = None
+        self.pause = pause
         self.decision = None
         self.interrupted = False
         self.ignored = {"unaddressed": 0, "empty": 0, "voice_stop": 0}
@@ -143,6 +145,8 @@ class Session:
                 value = await asyncio.wait_for(self.host.invoke(call), 75)
             except Exception:
                 value = {"error": "tool_unavailable"}
+            if self.monitor:
+                self.monitor.tool(call.get("name"), value)
             results.append((call["call_id"], value))
             if self.notices and turn == self.turn and call.get("name") in ("robot_task", "task_status"):
                 self.notices.consumed(value)
@@ -233,7 +237,7 @@ class Session:
                 if self.near_at is not None:
                     # No blanket delay on ordinary turns. Allow a brief
                     # interruption to continue or a resumed voice to settle.
-                    grace = SHORT_PAUSE if self.interrupted and len(value.strip()) <= 10 else 0.
+                    grace = self.pause if self.interrupted and len(value.strip()) <= 10 else 0.
                     if now - self.near_at < .18:
                         grace = max(grace, self.near_at + RESUMED_QUIET - now)
                     if grace:
@@ -244,6 +248,8 @@ class Session:
                 self._commit()
             else:
                 self.ignored[self.decision] += 1
+                if self.monitor:
+                    self.monitor.event("过滤", self.decision)
                 if self.notices and self.decision == "voice_stop":
                     self.notices.dismiss()
                 self.interrupted = False

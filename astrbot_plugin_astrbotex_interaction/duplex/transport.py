@@ -13,7 +13,9 @@ log = logging.getLogger(__name__)
 
 
 class Listener:
-    def __init__(self, factory):
+    def __init__(self, factory, monitor=None):
+        self.monitor = monitor
+        self.model = "unknown"
         self.factory = factory
         self.worker = self.reader = self.auth = self.sock = self.ctx = None
         self.active = None
@@ -41,7 +43,8 @@ class Listener:
             sock.curve_server = True
             sock.bind(endpoint)
             self.reader = asyncio.create_task(self._read())
-            return sock.last_endpoint.decode()
+            self.endpoint = sock.last_endpoint.decode()
+            return self.endpoint
         except BaseException:
             await self.close()
             raise
@@ -75,7 +78,11 @@ class Listener:
                     continue
                 key = peer, msg["sid"]
                 kind = msg["type"]
-                if kind == "open":
+                if kind == "probe" and not data:
+                    # Stateless, authenticated liveness only. Never reserve the
+                    # session slot, enqueue an input or build a provider.
+                    await self._send(key, "probe_ack", model_state=self.model)
+                elif kind == "open":
                     if self.worker and not self.worker.done():
                         if key != self.active:
                             await self._send(key, "busy")
@@ -103,22 +110,43 @@ class Listener:
             if key != self.active:
                 raise ConnectionError("expired session")
             await self._send(key, kind, *data, **fields)
+            if self.monitor:
+                self.monitor.sent(kind, data, fields)
 
         session = None
+        reason = "会话已结束"
+        self.model = "connecting"
         try:
             session = self.factory(send)
             await asyncio.wait_for(session.start(), 18)
-            await self._send(key, "ready")
+            self.model = "online"
+            if self.monitor:
+                self.monitor.phase = "connected"
+                self.monitor.persona = getattr(session.host, "persona", "")
+                self.monitor.event("连接", "模型会话已就绪")
+            await self._send(key, "ready", model_state=self.model)
             ready.set()
             while True:
                 msg, data = await asyncio.wait_for(queue.get(), 4)
                 if msg["type"] == "ping":
-                    await send("pong")
+                    if getattr(session, "failed", False):
+                        raise ConnectionError("provider stopped")
+                    await send("pong", model_state=self.model)
                 else:
                     await asyncio.wait_for(session.receive(msg, data), 1)
+                    if self.monitor:
+                        if msg["type"] == "input":
+                            self.monitor.input_ms += 20
+                        elif msg["type"] in ("confirm", "interrupt", "played"):
+                            self.monitor.event("EX", {"confirm": "确认请求", "interrupt": "打断播报",
+                                                      "played": "播放完成"}[msg["type"]])
         except Exception as exc:
+            reason = type(exc).__name__
             log.warning("Duplex disconnected (%s)", type(exc).__name__)
         finally:
+            self.model = "unknown"
+            if self.monitor and self.monitor.phase in ("connecting", "connected"):
+                self.monitor.end(reason)
             self.active = None
             ready.set()
             try:

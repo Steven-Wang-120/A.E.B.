@@ -717,6 +717,7 @@ class _UpperApiOwner:
             # None lets B07 use the Host's own provider listing, which already
             # knows every configured provider; duplicating it here would drift.
             providers=None,
+            duplex=getattr(plugin, "duplex_management", None),
             notes={
                 "data_root": str(self.data_root),
                 "control_route_ref": self.settings.control_route_ref,
@@ -973,6 +974,7 @@ class AstrBotEXInteractionPlugin(star.Star):
         self.plugin_config = config
         self.duplex = None
         self.duplex_readers = {}
+        self.duplex_management = None
         self.zmq_bind_host = os.environ.get(
             "ASTRBOTEX_ZMQ_BIND_HOST", DEFAULT_ZMQ_BIND_HOST
         )
@@ -1169,6 +1171,8 @@ class AstrBotEXInteractionPlugin(star.Star):
         await self._attach_platform(log_missing=True)
         # Upper components layer on the store created above: UpperStore wraps the
         # one TaskStore connection, so this cannot run before it exists.
+        from .duplex.management import Management
+        self.duplex_management = Management(self)
         await self._prepare_upper_dependencies()
         self._register_upper_api()
         await self._start_upper_control()

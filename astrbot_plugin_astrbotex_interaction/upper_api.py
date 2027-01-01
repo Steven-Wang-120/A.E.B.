@@ -44,6 +44,9 @@ ROUTE_SPECS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("upper/settings/save", ("POST",)),
     ("upper/routing/test", ("POST",)),
     ("upper/providers", ("GET",)),
+    ("upper/duplex", ("GET",)),
+    ("upper/duplex/save", ("POST",)),
+    ("upper/duplex/test", ("POST",)),
     ("upper/actions", ("GET",)),
     ("upper/actions/sync", ("POST",)),
     ("upper/actions/save", ("POST",)),
@@ -59,6 +62,9 @@ _HANDLER_NAMES = {
     "upper/settings/save": "save_settings",
     "upper/routing/test": "test_routing",
     "upper/providers": "get_providers",
+    "upper/duplex": "get_duplex",
+    "upper/duplex/save": "save_duplex",
+    "upper/duplex/test": "test_duplex",
     "upper/actions": "get_actions",
     "upper/actions/sync": "sync_actions",
     "upper/actions/save": "save_action",
@@ -292,6 +298,7 @@ class UpperApiDependencies:
     providers: Any = None
     #: Extra read-only attributes exposed to the Page without further parsing.
     notes: dict[str, Any] = field(default_factory=dict)
+    duplex: Any = None
 
 
 # --------------------------------------------------------------------------
@@ -995,6 +1002,24 @@ class UpperApi:
 
     # -- providers --------------------------------------------------------
 
+    async def get_duplex(self):
+        return await self._dispatch(self._duplex, "read")
+
+    async def save_duplex(self):
+        return await self._dispatch(self._duplex, "save")
+
+    async def test_duplex(self):
+        return await self._dispatch(self._duplex, "test")
+
+    async def _duplex(self, action):
+        management = self._require("duplex")
+        if action == "read":
+            return self._ok(management.read())
+        payload = _require_mapping(await self.request.json(default={}), "请求体")
+        if action == "save":
+            return self._ok(management.save(payload))
+        return self._ok(await management.probe(management.draft(payload)))
+
     async def get_providers(self) -> Any:
         return await self._dispatch(self._get_providers)
 
@@ -1433,6 +1458,9 @@ class UpperApiRegistration:
 
 
 _DESCRIPTIONS = {
+    "upper/duplex": "查看双工配置、会话和用量",
+    "upper/duplex/save": "保存双工配置",
+    "upper/duplex/test": "仅建立双工模型会话，不传音频",
     "upper/routing/test": "测试副脑分类响应速度，不保存配置或发送控制指令",
     "upper/settings": "Read upper-control settings, revision and runtime state",
     "upper/settings/save": "Save upper-control settings with revision CAS",

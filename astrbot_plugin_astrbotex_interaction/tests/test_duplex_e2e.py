@@ -117,6 +117,10 @@ def test_duplex_vertical_slice(monkeypatch):
                     await asyncio.sleep(.01)
                 assert metrics["input_ms"] >= 20 and metrics["output_ms"] == 20
                 assert 0 <= metrics["first_audio_ms"] < 1500
+                assert metrics["model_state"] == "online" and metrics["rtt_ms"] >= 0
+                assert listener.monitor.metrics()["output_ms"] == 20
+                assert any(e["kind"] == "工具" for e in listener.monitor.events)
+                assert "查一下" not in str(listener.monitor.status())
                 ex.voice_control("interrupt")
                 for _ in range(100):
                     if "cancel" in cloud:

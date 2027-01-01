@@ -2,6 +2,8 @@
 
 首次评审请从[技术说明与验证范围](DUPLEX_ARCHITECTURE.md)开始。JetMax 现场部署与实测记录表随 [EX #12](https://github.com/Steven-Wang-120/AstrbotEX/pull/12) 提供。
 
+操作员首次接入时，请先按[管理页面与不开麦检查](DUPLEX_ADMIN.md)分别验证 EX 通信和模型授权，再决定是否启动连续对话。
+
 ## 部署边界
 
 EX 的可选插件 astrbotex_voice_duplex 持有声卡。A.E.B 的 duplex 包持有模型长连接、工具权限和当前会话。语音不再经普通聊天入口转发给第二个 LLM。启用专家和任务规划后，文字模型可按需参与。常规 AstrBot 会话、Upper 和旧音频通道保留原有入口。
@@ -22,10 +24,10 @@ python -c "import zmq; p,s=zmq.curve_keypair(); print('public',p.decode()); prin
 
 | 进程 | 运行环境变量 |
 | --- | --- |
-| A.E.B | AEB_DUPLEX_SECRET 本端私钥，ASTREX_DUPLEX_PUBLIC 对端公钥，DOUBAO_DUPLEX_API_KEY 豆包密钥 |
+| A.E.B | AEB_DUPLEX_SECRET 本端私钥，ASTREX_DUPLEX_PUBLIC 对端公钥，DOUBAO_DUPLEX_API_KEY 豆包密钥（推荐，管理页也可单独保存） |
 | EX | ASTREX_DUPLEX_SECRET 本端私钥，AEB_DUPLEX_PUBLIC 对端公钥 |
 
-2. A.E.B 配置 duplex_enabled 打开监听。duplex_bind_host 默认 127.0.0.1，duplex_port 默认 8775。跨主机指定可达的受控内网接口。duplex_provider 默认 doubao，duplex_model 默认 1.2.6.1，duplex_voice 使用账号获准的音色。更改后重新加载插件。先保持 history、expert 和 tasks 三项关闭。EX 手动开启连续对话才建立云会话，可能产生费用。
+2. A.E.B 配置 duplex_enabled 打开监听。duplex_bind_host 默认 127.0.0.1，duplex_port 默认 8775。跨主机指定可达的受控内网接口。duplex_provider 默认 doubao，duplex_model 默认 1.2.6.1，duplex_voice 使用账号获准的音色。更改后重新加载插件。先保持 history、expert 和 tasks 三项关闭。手动开启连续对话或在 A.E.B 确认「测试模型」会建立云会话，可能产生费用。EX 检查通信不会调用模型。
 3. 可选 duplex_history 通过现有 public_turn 读取双工专用会话 astrbotex:FriendMessage:duplex_default 的近期公开文本，连同人格发送给模型。仅在用户转写、助手文本和对应播放回执都齐备后写入。切换会话后需重连。没有自动合并 QQ 等其他身份的历史。duplex_expert 提供 ask_expert，经当前文字供应商生成建议。未授权任何执行工具。
 4. 需要复用记忆或查询插件时，由受信任插件调用 A.E.B 实例的 `register_duplex_reader("read_memory", "查找当前用户的公开记忆", handler)`。handler 为异步函数，接收 origin 和 query，返回允许向用户和云端公开的纯文本。卸载时调用返回的注销函数，新增工具在下次连线生效。仅接入只读实现，未自动导出全部 AstrBot 工具或消息钩子。
 5. 启用 duplex_tasks 前需完成原有 EX 平台、HostTask、规划供应商和执行权限配置，显式指定 ASTRBOTEX_TASK_PEER_ID 与 ASTRBOTEX_TASK_ROBOT_ID。模型只能提出 create、update、cancel、review 意图。EX 管理页的确认窗口为 45 秒，每次仅一项。确认前后重新校验绑定与目标，超时、打断、断线使旧提议失效。确认后通过 HostTaskOperations 入库。开麦者身份不能代替管理页确认。

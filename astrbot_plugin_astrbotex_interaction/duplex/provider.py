@@ -28,6 +28,10 @@ def register(name, factory):
     _factories[name] = factory
 
 
+def providers():
+    return sorted(_factories)
+
+
 def create(config) -> DuplexProvider:
     name = config.get("duplex_provider", "doubao")
     if name not in _factories:
