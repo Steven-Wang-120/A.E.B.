@@ -104,14 +104,14 @@ class Ros2StatusServer:
                     await self._write_frame_unlocked(
                         writer, self._frame("stopping")
                     )
-                except (ConnectionError, TimeoutError, OSError):
+                except (asyncio.TimeoutError, OSError):
                     pass
                 writer.close()
                 try:
                     await asyncio.wait_for(
                         writer.wait_closed(), timeout=self.write_timeout_sec
                     )
-                except (ConnectionError, TimeoutError, OSError):
+                except (asyncio.TimeoutError, OSError):
                     pass
 
         if server is not None:
@@ -240,7 +240,7 @@ class Ros2StatusServer:
                 await asyncio.sleep(self.interval_sec)
         except asyncio.CancelledError:
             raise
-        except (asyncio.IncompleteReadError, ConnectionError, TimeoutError, OSError):
+        except (asyncio.IncompleteReadError, asyncio.TimeoutError, OSError):
             pass
         except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
             logger.warning("Rejected invalid ROS 2 status client frame: %s", exc)
@@ -253,7 +253,7 @@ class Ros2StatusServer:
                     await asyncio.wait_for(
                         writer.wait_closed(), timeout=self.write_timeout_sec
                     )
-                except (ConnectionError, TimeoutError, OSError):
+                except (asyncio.TimeoutError, OSError):
                     pass
             if task is not None:
                 self._client_tasks.discard(task)

@@ -4,8 +4,8 @@ ENTRYPOINT []
 WORKDIR /work
 
 COPY requirements.txt /tmp/astrbotex-plugin-requirements.txt
-RUN python -m pip install --no-cache-dir -r /tmp/astrbotex-plugin-requirements.txt
+RUN python -m pip install --no-cache-dir -r /tmp/astrbotex-plugin-requirements.txt pytest
 
 COPY . /work/astrbot_plugin_astrbotex_interaction
 
-CMD ["python", "-m", "unittest", "discover", "-s", "/work/astrbot_plugin_astrbotex_interaction/tests", "-v"]
+CMD ["python", "-m", "pytest", "-v", "/work/astrbot_plugin_astrbotex_interaction/tests"]

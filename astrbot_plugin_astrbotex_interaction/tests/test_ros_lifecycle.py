@@ -2,6 +2,7 @@ import os
 import asyncio
 import json
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 import pytest
 from astrbot_plugin_astrbotex_interaction.ros_lifecycle import Ros2StatusServer,Ros2StatusError
 
@@ -18,6 +19,19 @@ async def test_non_unix_failure_is_explicit_and_no_file_created(tmp_path):
     s=Ros2StatusServer(tmp_path/'status.sock','i',lambda:{})
     with pytest.raises(Ros2StatusError,match='Unix'): await s.start()
     assert not list(tmp_path.iterdir())
+
+@pytest.mark.asyncio
+async def test_stop_timeouts_still_release_client_and_server(tmp_path):
+    server = Ros2StatusServer(tmp_path / "status.sock", "instance", lambda: {})
+    listener = server._server = Mock(wait_closed=AsyncMock())
+    writer = server._client_writer = Mock(wait_closed=AsyncMock(side_effect=asyncio.TimeoutError))
+    server._write_frame_unlocked = AsyncMock(side_effect=asyncio.TimeoutError)
+    await server.close()
+    writer.close.assert_called_once()
+    writer.wait_closed.assert_awaited_once()
+    listener.wait_closed.assert_awaited_once()
+    assert server._client_writer is None
+
 
 def test_late_close_preserves_replacement_file(tmp_path):
     p=tmp_path/'status.sock';p.write_text('new instance')

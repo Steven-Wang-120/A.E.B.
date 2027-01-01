@@ -259,8 +259,13 @@ class SystemAcceptanceTests(unittest.IsolatedAsyncioTestCase):
         for case,count,total in (("S1",1,1),("S2",3,3),("S3",1,3),("S4",2,3)):
             texts=(["寻找→对齐→抓取 UPPER_EXEC_SENTINEL_S1_0"] if total==1 else
                    [f"第{i}段 UPPER_EXEC_SENTINEL_{case}_{i}" for i in range(total)])
+            previous = {r["plan"]["plan_id"] for r in rows}
             await self.aeb.deliver(case,plan_both("UPPER_PUBLIC_"+case,texts,count))
-            plan=self.aeb.components.store.get_plan(self.aeb.components.store.list_plans()[0]["plan_id"])
+            created = [p["plan_id"] for p in self.aeb.components.store.list_plans() if p["plan_id"] not in previous]
+            self.assertEqual(len(created), 1)
+            plan=self.aeb.components.store.get_plan(created[0])
+            self.assertEqual(len(ex.captured), len(rows) + 1, (case, plan["status"], plan["batch"] and
+                             (plan["batch"]["phase"], plan["batch"]["error_code"])))
             body=json.loads(ex.captured[-1])
             self.assertEqual(body["state"]["instruction_input"],plan["batch"]["payload"])
             from astrbot_plugin_astrbotex_interaction.upper_api import _plan_summary, _deliveries_projection
@@ -310,7 +315,7 @@ class SystemAcceptanceTests(unittest.IsolatedAsyncioTestCase):
             "extra_model_calls":0,"wrong_session":str(rejected.exception)})
 
     async def test_external_skill_changes_only_future_frozen_plan(self):
-        from astrbot_plugin_astrbotex_interaction.action_catalog import ActionCatalog
+        from astrbot_plugin_astrbotex_interaction.action_catalog import RegisteredActionCatalog
         await self.aeb.attach_peer()
         await self.aeb.deliver("old-skill",plan_action(["UPPER_EXEC_SENTINEL_old_skill"]))
         first=self.aeb.components.store.list_plans()[0]
@@ -318,12 +323,13 @@ class SystemAcceptanceTests(unittest.IsolatedAsyncioTestCase):
         def raw(plan):
             return dict(db.execute("SELECT * FROM upper_plans WHERE plan_id=?",(plan["plan_id"],)).fetchone())
         frozen=raw(first)
-        catalog=ActionCatalog(self.aeb.data_root)
+        catalog=RegisteredActionCatalog(self.aeb.data_root)
         snapshot=catalog.snapshot()
-        file=catalog.root/"versions"/snapshot.version/"actions"/"pick_cup"/"SKILL.md"
+        ref = next(r.action_ref for r in catalog.records() if r.action_id == "ex.pick")
+        file=catalog.root/"versions"/snapshot.version/"actions"/ref/"SKILL.md"
         file.write_text("# 外部受控编辑\n仅新任务读取 EXTERNAL_SKILL_V2。",encoding="utf-8")
         await self.aeb.deliver("new-skill",plan_action(["UPPER_EXEC_SENTINEL_new_skill"]))
-        second=raw(self.aeb.components.store.list_plans()[0])
+        second, = [raw(p) for p in self.aeb.components.store.list_plans() if p["plan_id"] != first["plan_id"]]
         self.assertNotEqual(frozen["catalog_hash"],second["catalog_hash"])
         self.assertNotEqual(frozen["prompt_hash"],second["prompt_hash"])
         self.assertIn("EXTERNAL_SKILL_V2",second["catalog_snapshot"])

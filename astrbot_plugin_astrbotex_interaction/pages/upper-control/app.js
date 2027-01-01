@@ -10,6 +10,8 @@
  * every rejection carries a stable `[UPPER:<code>]` prefix that is parsed here.
  */
 
+import { duplexPanel } from "./duplex.js";
+
 const bridge = window.AstrBotPluginPage;
 
 const ENDPOINT = {
@@ -32,6 +34,7 @@ const PANEL_META = {
   actions: ["动作目录", "维护动作说明、参数与技能，为模型编排提供清晰的能力目录。", "动作目录"],
   prompts: ["提示词规范", "直接查看与编辑生效全文，路由和编排规范分别保存。", "提示词规范"],
   settings: ["连接设置", "配置副脑接口、管理上位编排和 EX 控制通道。", "连接设置"],
+  duplex: ["双工语音", "管理实时模型、会话权限与 EX 音频连接。", "双工语音"],
   records: ["计划记录", "查看本地计划、已发前缀、未发后缀与真实投递状态。", "计划记录"],
 };
 
@@ -319,16 +322,17 @@ function renderStatus() {
   }
 
   const exChip = $("status-ex");
+  const exLabel = state.tab === "duplex" ? "EX 目录" : "EX";
   const ex = state.actions.ex;
   if (!ex || ex.state === "unknown") {
     exChip.dataset.state = "unknown";
-    setText($("status-ex-text"), "EX 未知");
+    setText($("status-ex-text"), exLabel + " 未知");
   } else if (ex.state === "online") {
     exChip.dataset.state = "ok";
-    setText($("status-ex-text"), "EX 在线");
+    setText($("status-ex-text"), exLabel + " 在线");
   } else {
     exChip.dataset.state = "warn";
-    setText($("status-ex-text"), "EX 离线");
+    setText($("status-ex-text"), exLabel + " 离线");
   }
 
   setText(
@@ -1263,7 +1267,10 @@ async function refreshAll() {
 
 /* ─────────────────────────────── tabs ────────────────────────────────── */
 
+const duplex = duplexPanel({ apiGet, apiPost, askConfirm, setSaveState });
+
 function anyDirty(tab) {
+  if (tab === "duplex") return duplex.dirty();
   if (tab === "actions") return actionDirty();
   if (tab === "prompts") return anyPromptDirty();
   if (tab === "settings") return settingsDirty();
@@ -1292,6 +1299,8 @@ async function switchTab(next) {
     panel.hidden = panel.id !== `panel-${next}`;
   });
   renderWorkspaceHeading();
+  renderStatus();
+  duplex.activate(next === "duplex");
   if (next === "records") await loadPlans();
   window.scrollTo({ top: 0, behavior: "auto" });
   return true;
@@ -1324,10 +1333,11 @@ function wireTabs() {
 
 function wireActions() {
   $("btn-refresh").addEventListener("click", async () => {
-    if (["actions", "prompts", "settings"].some(anyDirty)) {
+    if (Object.keys(PANEL_META).some(anyDirty)) {
       const proceed = await askConfirm({ title: "刷新工作空间？", body: "重新载入会覆盖未保存的修改。", okText: "丢弃并刷新", danger: true });
       if (!proceed) return;
     }
+    duplex.reset();
     await refreshAll();
   });
   $$("[data-go]").forEach((button) => button.addEventListener("click", () => switchTab(button.dataset.go)));
@@ -1407,7 +1417,7 @@ function removeParam(index) {
 
 function wireUnloadGuard() {
   window.addEventListener("beforeunload", (event) => {
-    if (anyDirty(state.tab)) {
+    if (Object.keys(PANEL_META).some(anyDirty)) {
       event.preventDefault();
       event.returnValue = "";
     }

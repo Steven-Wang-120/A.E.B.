@@ -18,6 +18,7 @@
 <button type="button" role="tab" id="tab-actions" class="tab" aria-controls="panel-actions" aria-selected="false" tabindex="-1" data-panel="actions"><svg class="icon" aria-hidden="true"><use href="#icon-cube"></use></svg><span>动作目录</span><span class="nav-count" id="nav-action-count">—</span></button>
 <button type="button" role="tab" id="tab-prompts" class="tab" aria-controls="panel-prompts" aria-selected="false" tabindex="-1" data-panel="prompts"><svg class="icon" aria-hidden="true"><use href="#icon-document"></use></svg><span>提示词规范</span></button>
 <button type="button" role="tab" id="tab-settings" class="tab" aria-controls="panel-settings" aria-selected="false" tabindex="-1" data-panel="settings"><svg class="icon" aria-hidden="true"><use href="#icon-settings"></use></svg><span>连接设置</span></button>
+<button type="button" role="tab" id="tab-duplex" class="tab" aria-controls="panel-duplex" aria-selected="false" tabindex="-1" data-panel="duplex"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg><span>双工语音</span></button>
 <button type="button" role="tab" id="tab-records" class="tab" aria-controls="panel-records" aria-selected="false" tabindex="-1" data-panel="records"><svg class="icon" aria-hidden="true"><use href="#icon-history"></use></svg><span>计划记录</span></button></nav>
         <div class="sidebar-footer"><div class="host-indicator"><span class="dot"></span>运行于 AstrBot</div><p><svg class="icon" aria-hidden="true"><use href="#icon-relay"></use></svg> 月轨黑绿主题</p></div>
       </aside>
@@ -355,6 +356,88 @@
               <span class="save-state" id="settings-save-state" role="status" aria-live="polite"></span>
             </div>
           </article>
+        </form>
+      </section>
+
+      <section id="panel-duplex" class="panel" role="tabpanel" aria-labelledby="tab-duplex" tabindex="0" hidden>
+        <div class="dx-bar">
+          <span class="badge" id="dx-listener">监听状态未知</span>
+          <span class="badge" id="dx-peer">EX 未知</span>
+          <span class="badge" id="dx-cloud">模型未知</span>
+          <span class="hint" id="dx-session"></span>
+          <button type="button" class="btn btn-ghost btn-compact" id="dx-refresh">刷新状态</button>
+        </div>
+        <p id="dx-alert" role="alert" class="save-state" hidden></p>
+        <div class="stat-grid">
+          <article class="stat-card"><span class="stat-label">音频上行 / 下行</span><strong class="stat-word" id="dx-audio">—</strong><span class="stat-note">A.E.B 收发时长</span></article>
+          <article class="stat-card"><span class="stat-label">首包延迟</span><strong class="stat-word" id="dx-latency">—</strong><span class="stat-note">最终转写到发出首包音频</span></article>
+          <article class="stat-card"><span class="stat-label">Token 用量</span><strong class="stat-word" id="dx-tokens">—</strong><span class="stat-note" id="dx-token-detail">等待厂商上报</span></article>
+          <article class="stat-card"><span class="stat-label">预估费用</span><strong class="stat-word" id="dx-cost">—</strong><span class="stat-note" id="dx-cost-note">按会话开始时的单价估算</span></article>
+        </div>
+        <form id="dx-form" autocomplete="off">
+          <fieldset id="dx-fields" disabled>
+            <div class="dx-grid">
+              <article class="card">
+                <header class="card-head"><div><h2 class="card-title">模型与凭据</h2><p class="hint">使用已注册的双工提供商</p></div>
+                  <button class="btn btn-ghost btn-compact" type="button" id="dx-test">测试模型</button></header>
+                <div class="dx-pair">
+                  <label class="field"><span class="label">供应商</span><select class="input" id="dx-provider" required></select></label>
+                  <label class="field"><span class="label">模型版本</span><input class="input" id="dx-model" list="dx-model-options" required maxlength="256"><datalist id="dx-model-options"><option value="1.2.6.1">豆包实时双工</option></datalist></label>
+                </div>
+                <label class="field"><span class="label">音色 ID</span><input class="input" id="dx-voice" list="dx-voice-options" required maxlength="256"><datalist id="dx-voice-options"><option value="zh_female_xiaohe_jupiter_bigtts">小何</option></datalist></label>
+                <label class="field"><span class="label" id="dx-key-label">API Key</span><input type="password" class="input" id="dx-key" autocomplete="new-password" maxlength="2048" placeholder="留空保留当前凭据"></label>
+                <label class="field-inline label-inline" id="dx-clear-row"><input class="checkbox" type="checkbox" id="dx-clear">清除本地 Key，改用环境变量</label>
+                <p class="hint">建议在 A.E.B 设置 DOUBAO_DUPLEX_API_KEY。手动保存的密钥优先，明文存于 A.E.B 私有数据目录，本页不回显。</p>
+                <p id="dx-test-result" class="save-state" role="status"></p>
+              </article>
+              <article class="card">
+                <header class="card-head"><div><h2 class="card-title">EX 连接</h2><p class="hint" id="dx-endpoint">尚未监听</p></div>
+                  <label class="field-inline label-inline"><input class="checkbox" type="checkbox" id="dx-enabled">启用监听</label></header>
+                <div class="dx-pair">
+                  <label class="field"><span class="label">监听地址</span><input class="input" id="dx-bind_host" required></label>
+                  <label class="field"><span class="label">端口</span><input class="input" type="number" id="dx-port" required min="1" max="65535"></label>
+                </div>
+                <div class="connection-row"><span class="connection-name">A.E.B 私钥</span><span class="badge" id="dx-server"></span></div>
+                <div class="connection-row"><span class="connection-name">EX 公钥</span><span class="badge" id="dx-client"></span></div>
+                <p class="hint">ZeroMQ 使用 CURVE 身份校验。监听地址、端口和开关变更需重载插件。仅在 EX 端开启连续对话才会收音。</p>
+              </article>
+              <article class="card">
+                <header class="card-head"><div><h2 class="card-title">会话与工具</h2><p class="hint">AstrBot 强制会话规则优先</p></div></header>
+                <label class="field"><span class="label">人格</span><select class="input" id="dx-persona"></select></label>
+                <label class="field"><span class="label">每轮指定称呼</span><input class="input" id="dx-wake_words" maxlength="256" placeholder="留空自然对话，多个称呼用逗号隔开"></label>
+                <p class="hint">称呼只过滤云端转写后的响应，不能用于身份认证。</p>
+                <label class="field-inline label-inline"><input class="checkbox" type="checkbox" id="dx-history">读写双工专用会话历史</label>
+                <label class="field-inline label-inline"><input class="checkbox" type="checkbox" id="dx-expert">允许咨询当前文字模型</label>
+                <h3 class="label">已注册的只读工具</h3>
+                <div id="dx-readers" class="hint"></div>
+              </article>
+              <article class="card">
+                <header class="card-head"><div><h2 class="card-title">任务与打断</h2><p class="hint">打断播报不会停止机器人动作</p></div></header>
+                <label class="field-inline label-inline"><input class="checkbox" type="checkbox" id="dx-tasks">允许发起任务提议，由 EX 操作员确认</label>
+                <label class="field-inline label-inline"><input class="checkbox" type="checkbox" id="dx-task_notifications">对话空闲时主动汇报任务结果</label>
+                <label class="field"><span class="label">通知前持续安静时间（毫秒）</span><input class="input" type="number" id="dx-notice_quiet_ms" min="500" max="10000" required></label>
+                <label class="field"><span class="label">短句插话后等待续说（毫秒）</span><input class="input" type="number" id="dx-pause_ms" min="0" max="1600" required></label>
+                <p class="hint">用户说话优先。已打断的通知不会自动重播，未核实的结果只作提醒。</p>
+              </article>
+            </div>
+            <article class="card dx-rates">
+              <header class="card-head"><div><h2 class="card-title">费用估算</h2><p class="hint">按合同填写人民币单价。两项均填写后生效，实际费用以供应商账单为准。</p></div></header>
+              <div class="dx-three">
+                <label class="field"><span class="label">估算单位</span><select class="input" id="dx-billing_unit"><option value="minute">每分钟音频</option><option value="million">每百万 Token</option></select></label>
+                <label class="field"><span class="label">输入单价（元）</span><input class="input" type="number" min="0" max="1000000" step="any" id="dx-input_rate" placeholder="未设置"></label>
+                <label class="field"><span class="label">输出单价（元）</span><input class="input" type="number" min="0" max="1000000" step="any" id="dx-output_rate" placeholder="未设置"></label>
+              </div>
+            </article>
+            <article class="card dx-log">
+              <header class="card-head"><div><h2 class="card-title">会话事件</h2><p class="hint">仅暂存最近 64 条。正文最多 200 字，不记录音频、工具参数或确认令牌。</p></div>
+                <label class="field-inline label-inline"><input class="checkbox" type="checkbox" id="dx-debug_text">记录对话摘要</label></header>
+              <div id="dx-events" class="hint">暂无会话事件</div>
+            </article>
+          </fieldset>
+          <div class="dx-bar dx-save">
+            <span id="dx-save-state" role="status" class="save-state"></span>
+            <button id="dx-save" class="btn btn-primary" type="submit" disabled>保存双工设置</button>
+          </div>
         </form>
       </section>
 

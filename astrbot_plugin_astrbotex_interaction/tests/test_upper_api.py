@@ -856,9 +856,20 @@ class SchemaTests(unittest.TestCase):
         schema = json.loads(path.read_text(encoding="utf-8"))
         jetmax_fields = {"jetmax_enabled", "jetmax_control_port", "jetmax_peer_id",
                          "jetmax_robot_id", "jetmax_route_ref"}
-        self.assertEqual(set(schema), set(upper_api.SETTING_FIELDS) | jetmax_fields | {"routing_api_key"})
+        duplex_fields = {"duplex_enabled", "duplex_provider", "duplex_model", "duplex_voice",
+                         "duplex_history", "duplex_expert", "duplex_tasks", "duplex_port", "duplex_bind_host",
+                         "duplex_wake_words", "duplex_task_notifications", "duplex_pause_ms",
+                         "duplex_notice_quiet_ms", "duplex_persona", "duplex_disabled_readers",
+                         "duplex_debug_text", "duplex_input_rate", "duplex_output_rate",
+                         "duplex_billing_unit"}
+        self.assertEqual(set(schema), set(upper_api.SETTING_FIELDS) | jetmax_fields
+                         | duplex_fields | {"routing_api_key"})
+        for name in ("duplex_enabled", "duplex_history", "duplex_expert", "duplex_tasks"):
+            self.assertIs(schema[name]["default"], False)
+        self.assertIs(schema["duplex_task_notifications"]["default"], True)
+        self.assertEqual(schema["duplex_bind_host"]["default"], "127.0.0.1")
         for name, entry in schema.items():
-            self.assertIn(entry.get("type"), ("bool", "string", "text", "int", "float"), name)
+            self.assertIn(entry.get("type"), ("bool", "string", "text", "int", "float", "list"), name)
             self.assertIn("default", entry, name)
             self.assertTrue(entry.get("description"), name)
 
