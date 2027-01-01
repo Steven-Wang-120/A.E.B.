@@ -34,6 +34,17 @@
 - 带响应 ID 的用量按响应汇总，重复快照只更新差额。无响应 ID 的报告按最近会话快照展示。没有完整分项时不计算 Token 费用。静音、缓存、其他模型调用、折扣和计费取整以实际账单为准。
 - 内存中最多保留 64 条会话事件。默认不记录对话正文。主动开启摘要后最多显示每条前 200 字，可能包含个人信息。关闭并保存会清空事件。工具仅显示名称及调用结果状态。EX 原有转写区有独立留存规则。
 
+### 超时与恢复
+
+| 现象 | 处理方式 |
+| --- | --- |
+| 状态读取失败 | 页面保留输入，暂时禁用保存和模型测试。读取恢复后重新核对版本和会话占用。 |
+| 测试模型超时 | 等待模型握手最多 8 秒，随后尝试关闭测试会话。页面不会自动重试。先检查网络和服务权限。 |
+| 模型会话建立超时或会话通信超时 | 查看会话事件，区分建立阶段与已连接阶段。EX 可单独检查加密通信。 |
+| 任务等待达到 15 秒 | 返回当前任务快照。仍在执行时不得向用户报告完成。 |
+| 操作确认达到 45 秒 | 提议失效，事件标明未提交操作。需要重新发起并确认。 |
+| 已提交但未收到回执 | HostTask 先查询状态，再核对原任务和租约。只允许按原请求重试，不新建第二个目标。 |
+
 ## 4. 管理接口和回归检查
 
 | 接口 | 作用 |
@@ -46,8 +57,11 @@
 按[依赖与测试环境说明](DUPLEX.md)设置 ASTREX_ROOT 后，在 A.E.B 插件目录执行。浏览器用例需要 Playwright 和可用的 Chromium，检查结果中不能把跳过计为通过。
 
 ```sh
+python -m pytest -q tests/test_task_coordinator.py tests/test_zmq_transport.py tests/test_ros_lifecycle.py
 python -m pytest -q tests/test_duplex_management.py tests/test_duplex_wire.py tests/test_duplex_doubao.py tests/test_duplex_e2e.py
 node --test tests/ui/upper_control.spec.mjs
 ```
+
+Python 3.10 的 asyncio.TimeoutError 与内置 TimeoutError 是不同类型。回归时两类异常都要覆盖。完整规划器测试依赖 AstrBot 宿主组件。AstrBot 4.26.7 要求 Python 3.12 以上，双工模块的 Python 3.10 测试不能代替宿主集成测试。ROS 的 Unix 套接字测试在 Linux 执行，Windows 能力检查在 Windows 执行。
 
 验收要求包括未授权连接失败，空闲检查不创建 Provider，现有会话期间检查不会替换工作任务，断开后模型恢复未知，草稿测试不保存，密钥不会从接口返回，工具与费用统计符合设置。以上测试使用本地模拟模型和虚拟设备。

@@ -126,6 +126,27 @@ def test_persona_and_tool_policy(admin):
     assert "forced" in asyncio.run(host.prepare())[0]
 
 
+def test_expired_proposal_and_disconnect_are_visible_without_payload():
+    from astrbot_plugin_astrbotex_interaction.duplex.transport import Listener
+
+    async def run():
+        monitor = Monitor()
+        monitor.begin({})
+        monitor.tool("robot_task", {"status": "confirmation_expired", "text": "private"})
+        assert "确认已超时，未提交操作" in monitor.events[0]["detail"]
+        session = SimpleNamespace(start=AsyncMock(side_effect=asyncio.TimeoutError("private")),
+                                  close=AsyncMock())
+        listener = Listener(lambda send: session, monitor)
+        listener._send = AsyncMock(side_effect=asyncio.TimeoutError())
+        await listener._serve(b"peer", asyncio.Queue())
+        assert monitor.phase == "closed" and listener.model == "unknown"
+        assert monitor.events[0]["detail"] == "模型会话建立超时"
+        assert "private" not in str(monitor.events)
+        session.close.assert_awaited_once()
+
+    asyncio.run(run())
+
+
 def test_usage_snapshots_cost_redaction_and_lifetime():
     m = Monitor()
     m.begin({"duplex_input_rate": 1, "duplex_output_rate": 2, "duplex_api_key": "private"})

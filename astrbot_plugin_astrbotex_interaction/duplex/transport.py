@@ -140,6 +140,9 @@ class Listener:
                         elif msg["type"] in ("confirm", "interrupt", "played"):
                             self.monitor.event("EX", {"confirm": "确认请求", "interrupt": "打断播报",
                                                       "played": "播放完成"}[msg["type"]])
+        except (asyncio.TimeoutError, TimeoutError):
+            reason = "模型会话建立超时" if self.model == "connecting" else "会话通信超时"
+            log.warning("Duplex disconnected (%s)", reason)
         except Exception as exc:
             reason = type(exc).__name__
             log.warning("Duplex disconnected (%s)", type(exc).__name__)

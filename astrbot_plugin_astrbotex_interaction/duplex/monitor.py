@@ -43,8 +43,17 @@ class Monitor:
         self.events.appendleft({"at": int(time() * 1000), "kind": kind, "detail": str(detail)[:200]})
 
     def tool(self, name, result):
-        ok = not isinstance(result, dict) or "error" not in result
-        self.event("工具", f"{name} · " + ("已返回" if ok else "调用失败"))
+        # Never include tool arguments or arbitrary response text in the log.
+        outcome = "已返回"
+        if isinstance(result, dict):
+            if "error" in result:
+                outcome = "调用失败"
+            elif name == "robot_task":
+                if result.get("status") == "confirmation_expired":
+                    outcome = "确认已超时，未提交操作"
+                elif result.get("status") == "withdrawn":
+                    outcome = "提议已撤回，未提交操作"
+        self.event("工具", f"{name} · {outcome}")
 
     def sent(self, kind, data, fields):
         if kind == "output":

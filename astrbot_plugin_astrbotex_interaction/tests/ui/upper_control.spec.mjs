@@ -271,10 +271,11 @@ function handleRequest(fixture, method, endpoint, params, body) {
   const payload = body || {};
 
   if (endpoint.startsWith("upper/duplex") && fixture.duplex) {
+    if (fixture.duplexOffline && method === "GET") return reject("internal_error", "offline");
     const data = fixture.duplex;
     if (endpoint === "upper/duplex/test") {
       fixture.probes++;
-      return {ok: true, data: {result: "ok", latency_ms: 86}};
+      return {ok: true, data: {result: fixture.probeResult || "ok", latency_ms: 86}};
     }
     if (endpoint === "upper/duplex/save") {
       if (payload.revision !== data.revision) return reject("revision_conflict", "版本过期");
@@ -819,6 +820,17 @@ fakeTest("duplex management preserves drafts, tests explicitly and hides credent
     await page.waitForTimeout(150);
     assert.equal(await page.inputValue("#dx-wake_words"),"小月");
     assert.equal(fixture.probes, 0);
+    fixture.duplexOffline = true;
+    await page.click("#dx-refresh");
+    await page.locator("#dx-alert").filter({hasText:"已保留输入"}).waitFor();
+    assert.equal(await page.isDisabled("#dx-test"), true);
+    assert.equal(await page.isDisabled("#dx-save"), true);
+    assert.equal(await page.textContent("#dx-cloud"), "状态未知");
+    fixture.duplexOffline = false;
+    await page.click("#dx-refresh");
+    await page.waitForFunction(() => !document.getElementById("dx-test").disabled);
+    assert.equal(await page.inputValue("#dx-wake_words"),"小月");
+    assert.equal(fixture.probes, 0);
     await page.click("#dx-test");
     await page.click("#confirm-ok");
     await page.locator("#dx-test-result").filter({hasText:"86 ms"}).waitFor();
@@ -840,6 +852,15 @@ fakeTest("duplex management preserves drafts, tests explicitly and hides credent
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.equal(fixture.probes,1);
     fixture.duplex.runtime.phase = "closed";
+    fixture.duplex.runtime.events.unshift({kind:"工具", at:1700000090000, detail:"robot_task · 确认已超时，未提交操作"});
+    await page.click("#dx-refresh");
+    await page.locator("#dx-events").filter({hasText:"确认已超时"}).waitFor();
+    fixture.probeResult = "timeout";
+    await page.click("#dx-test");
+    await page.click("#confirm-ok");
+    await page.locator("#dx-test-result").filter({hasText:"不会自动重试"}).waitFor();
+    assert.equal(fixture.probes,2);
+    await page.screenshot({path:path.join(ARTIFACT_DIR,"duplex-timeout-mobile.png"),fullPage:true});
     fixture.duplex.revision = "another-tab";
     await page.click("#dx-refresh");
     await page.locator("#dx-alert").filter({hasText:"其他页面"}).waitFor();

@@ -8,12 +8,12 @@ export function duplexPanel({apiGet, apiPost, askConfirm, setSaveState}) {
   };
   const endpoint = "upper/duplex";
   let saved, active = false, busy = false, pending = false, generation = 0;
-  let locked = false, stale = false, timer, lastEvents;
+  let locked = false, stale = false, unavailable = false, timer, lastEvents;
   const feedback = (msg, tone) => setSaveState(el("save-state"), msg, tone);
   const result = (msg, tone) => setSaveState(el("test-result"), msg, tone);
   const errors = {
     busy: "已有会话或测试进行中", cooldown: "请间隔 5 秒再试", missing_key: "请先配置 API Key",
-    timeout: "模型握手超时", auth: "认证失败，请检查 API Key 和服务权限",
+    timeout: "模型握手超时，请检查 A.E.B 网络与服务状态。不会自动重试。", auth: "认证失败，请检查 API Key 和服务权限",
     rejected: "未能建立会话，请检查网络、模型、音色与授权"
   };
 
@@ -50,13 +50,15 @@ export function duplexPanel({apiGet, apiPost, askConfirm, setSaveState}) {
 
   function linkage() {
     el("fields").disabled = busy || !saved;
-    el("save").disabled = busy || !saved || locked || stale || !dirty();
-    el("test").disabled = locked || stale;
+    const blocked = busy || !saved || locked || stale || unavailable;
+    el("save").disabled = blocked || !dirty();
+    el("test").disabled = blocked;
     el("task_notifications").disabled = !el("tasks").checked;
     el("notice_quiet_ms").disabled = !el("tasks").checked || !el("task_notifications").checked;
     el("key").disabled = el("clear").checked;
     el("refresh").disabled = busy;
-    const alert = stale ? "其他页面已更新配置。请保留所需草稿，再用顶部刷新重新载入。"
+    const alert = unavailable ? "暂时无法读取会话状态。已保留输入，恢复后可继续操作。"
+      : stale ? "其他页面已更新配置。请保留所需草稿，再用顶部刷新重新载入。"
       : locked ? "对话进行中。请先在 EX 停止对话再测试或保存。"
       : saved?.reload_required ? "监听设置已更改，重载 A.E.B 插件后生效。" : "";
     el("alert").hidden = !alert;
@@ -145,7 +147,9 @@ export function duplexPanel({apiGet, apiPost, askConfirm, setSaveState}) {
     try {
       const response = await apiGet(endpoint);
       if (id !== generation || busy) return;
-      if (!response.ok) {
+      unavailable = !response.ok;
+      if (unavailable) {
+        linkage();
         for (const id of ["listener", "peer", "cloud"]) badge(id, "状态未知");
         text("session", "读取失败，请刷新状态");
         text("events", "未获取当前会话事件");
@@ -167,10 +171,13 @@ export function duplexPanel({apiGet, apiPost, askConfirm, setSaveState}) {
   }
 
   async function submit(test) {
-    if (!saved || busy || locked || stale || !el("form").reportValidity()) return;
+    if (!saved || busy || locked || stale || unavailable || !el("form").reportValidity()) return;
+    const revision = saved.revision;
     if (test && !await askConfirm({title: "测试模型连接？", body: "按当前输入建立一次云会话后关闭，可能计费。不保存设置，不传音频、历史或工具。", okText: "开始测试"})) return;
     if (!test && el("clear").checked && !await askConfirm({title: "清除已保存的密钥？", body: "清除后仅使用 A.E.B 环境变量。", okText: "清除并保存", danger: true})) return;
-    const payload = {revision: saved.revision, settings: patch()};
+    // A status refresh can finish while the confirmation dialog is open.
+    if (busy || locked || stale || unavailable || saved?.revision !== revision) return;
+    const payload = {revision, settings: patch()};
     const show = test ? result : feedback;
     busy = true;
     generation++;
@@ -187,6 +194,7 @@ export function duplexPanel({apiGet, apiPost, askConfirm, setSaveState}) {
         const {result: code, latency_ms: ms} = response.data;
         show(code === "ok" ? "模型握手通过 · " + ms + " ms" : errors[code] || "测试失败", code === "ok" ? "ok" : "bad");
       } else {
+        result("");
         hydrate(response.data);
         runtime(response.data.runtime);
         feedback(response.data.reload_required ? "已保存，请重载插件。" : "已保存，下次会话生效。", "ok");
@@ -201,6 +209,7 @@ export function duplexPanel({apiGet, apiPost, askConfirm, setSaveState}) {
   function reset() {
     generation++;
     saved = null;
+    locked = stale = unavailable = false;
     lastEvents = undefined;
     text("events", "正在读取会话事件…");
     el("key").value = "";
