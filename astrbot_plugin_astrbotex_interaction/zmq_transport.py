@@ -192,7 +192,7 @@ class ZmqRouterChannel:
                 self.socket.unbind(self.bind_endpoint)
                 if monitor is not None:
                     await asyncio.wait_for(recv_monitor_message(monitor), timeout=1.0)
-            except (zmq.ZMQError, TimeoutError):
+            except (zmq.ZMQError, asyncio.TimeoutError, TimeoutError):
                 logger.warning("%s listener release not confirmed during close", self.name)
             finally:
                 if monitor is not None:
@@ -243,7 +243,7 @@ class ZmqRouterChannel:
             timeout = self.request_timeout_sec if timeout_sec is None else timeout_sec
             try:
                 reply = await asyncio.wait_for(future, timeout=timeout)
-            except TimeoutError as exc:
+            except (asyncio.TimeoutError, TimeoutError) as exc:
                 raise ZmqRequestTimeout(
                     f"{self.name}/{method} timed out after {timeout:.1f}s"
                 ) from exc

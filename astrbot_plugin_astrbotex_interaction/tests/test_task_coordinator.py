@@ -33,6 +33,7 @@ class FakeDecision:
         self.events = []
         self.fact = None
         self.timeout_once = False
+        self.timeout_error = TimeoutError
         self.renew_ok = True
         self.resync = False
 
@@ -59,7 +60,7 @@ class FakeDecision:
                 self.active = payload["goal_id"]
             if self.timeout_once:
                 self.timeout_once = False
-                raise TimeoutError("admitted but response lost")
+                raise self.timeout_error("admitted but response lost")
             return dict(self.goals[rid])
         if method == "decision.state.get":
             return copy.deepcopy(self.state())
@@ -177,7 +178,14 @@ class CoordinatorTests(CoordinatorFixture):
         self.assertEqual(self.current()["plan_revision"], 2)
         self.assertEqual(len(self.ex.goals), 2)
 
+    async def test_asyncio_timeout_same_request_and_one_goal(self):
+        self.ex.timeout_error = asyncio.TimeoutError
+        await self._check_submit_timeout()
+
     async def test_P04_submit_timeout_same_request_and_one_goal(self):
+        await self._check_submit_timeout()
+
+    async def _check_submit_timeout(self):
         turn = self.turn()
         self.store.save_plan(turn, steps(), 0)
         self.ex.timeout_once = True

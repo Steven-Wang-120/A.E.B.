@@ -450,7 +450,7 @@ class TaskCoordinator:
                 return prior["result"]
             try:
                 result = await self._call(task, "decision.goal.submit", payload)
-            except TimeoutError:
+            except (asyncio.TimeoutError, TimeoutError):
                 # state.get is read-only; replay admission only within the first lease.
                 await self._call(task, "decision.state.get", {"schema_version": 1, "ex_session": payload["ex_session"]})
                 self.store.check_turn(turn)

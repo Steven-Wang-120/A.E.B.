@@ -8,6 +8,7 @@ import time
 import unittest
 import uuid
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import zmq
 import zmq.asyncio
@@ -22,6 +23,7 @@ from zmq_transport import (
     PROTOCOL_NAME,
     PROTOCOL_VERSION,
     ZmqReply,
+    ZmqRequestTimeout,
     ZmqRouterChannel,
 )
 
@@ -70,6 +72,13 @@ class ZmqRouterChannelTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self) -> None:
         self.client.close(linger=0)
         await self.channel.close()
+
+    async def test_request_timeout_clears_pending_routes(self):
+        self.channel._send = AsyncMock()
+        with self.assertRaises(ZmqRequestTimeout):
+            await self.channel.request("test.no_reply", {}, peer=b"test-ex", timeout_sec=0.01)
+        self.assertFalse(self.channel._pending)
+        self.assertFalse(self.channel._pending_routes)
 
     async def _client_request(
         self,
