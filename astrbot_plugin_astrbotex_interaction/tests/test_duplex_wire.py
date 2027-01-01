@@ -11,6 +11,20 @@ import zmq
 from astrbot_plugin_astrbotex_interaction.duplex.transport import Listener
 
 
+def run_selector(scenario):
+    if hasattr(asyncio, "Runner"):
+        with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+            runner.run(scenario())
+        return
+    loop = asyncio.SelectorEventLoop()
+    try:
+        loop.run_until_complete(scenario())
+        loop.run_until_complete(loop.shutdown_asyncgens())
+        loop.run_until_complete(loop.shutdown_default_executor())
+    finally:
+        loop.close()
+
+
 @pytest.mark.skipif(not os.getenv("ASTREX_ROOT"), reason="requires EX checkout")
 def test_encrypted_audio(monkeypatch):
     sys.path.insert(0, os.environ["ASTREX_ROOT"])
@@ -83,7 +97,7 @@ def test_encrypted_audio(monkeypatch):
         try:
             legit = os.environ["ASTREX_DUPLEX_SECRET"]
             monkeypatch.setenv("ASTREX_DUPLEX_SECRET", zmq.curve_keypair()[1].decode())
-            with pytest.raises((TimeoutError, ConnectionError, zmq.ZMQError)):
+            with pytest.raises((asyncio.TimeoutError, TimeoutError, ConnectionError, zmq.ZMQError)):
                 await asyncio.wait_for(stream(endpoint, Device, stop, controls, lambda *_: None), .3)
             assert events == []
             monkeypatch.setenv("ASTREX_DUPLEX_SECRET", legit)
@@ -98,8 +112,7 @@ def test_encrypted_audio(monkeypatch):
             await server.close()
 
     stop = asyncio.Event()
-    with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
-        runner.run(scenario())
+    run_selector(scenario)
     assert events == ["start", "pcm", "played", "cut", "cut", "closed"] * 2
     assert activity == ["missing", True]
     assert [k for k in reports if k in ("ready", "task")] == ["ready", "task"] * 2
@@ -148,7 +161,7 @@ def test_probe_is_passive_during_idle_and_real_session(monkeypatch):
             factory.assert_not_called()
             key = os.environ["ASTREX_DUPLEX_SECRET"]
             monkeypatch.setenv("ASTREX_DUPLEX_SECRET", zmq.curve_keypair()[1].decode())
-            with pytest.raises((TimeoutError, ConnectionError, zmq.ZMQError)):
+            with pytest.raises((asyncio.TimeoutError, TimeoutError, ConnectionError, zmq.ZMQError)):
                 await asyncio.wait_for(probe(endpoint), .3)
             monkeypatch.setenv("ASTREX_DUPLEX_SECRET", key)
             factory.assert_not_called()
@@ -177,5 +190,4 @@ def test_probe_is_passive_during_idle_and_real_session(monkeypatch):
         finally:
             await server.close()
 
-    with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
-        runner.run(scenario())
+    run_selector(scenario)

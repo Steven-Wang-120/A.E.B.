@@ -126,7 +126,7 @@ class Doubao:
             from websockets.exceptions import ConnectionClosed
             try:
                 await asyncio.wait_for(self._send("session.close"), 1)
-            except (ConnectionClosed, OSError, TimeoutError):
+            except (ConnectionClosed, OSError, asyncio.TimeoutError):
                 pass
             finally:
                 await self.socket.close()

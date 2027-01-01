@@ -97,7 +97,7 @@ class Listener:
                         self.queue.put_nowait((msg, data[0]))
                     elif kind in ("played", "ping", "confirm", "interrupt") and not data:
                         self.queue.put_nowait((msg, None))
-            except (ValueError, KeyError, TypeError, zmq.ZMQError, TimeoutError):
+            except (ValueError, KeyError, TypeError, zmq.ZMQError, asyncio.TimeoutError, TimeoutError):
                 continue
 
     async def _serve(self, key, queue):
@@ -151,7 +151,7 @@ class Listener:
             ready.set()
             try:
                 await self._send(key, "closed")
-            except (zmq.ZMQError, TimeoutError):
+            except (zmq.ZMQError, asyncio.TimeoutError, TimeoutError):
                 pass
             if session:
                 try:

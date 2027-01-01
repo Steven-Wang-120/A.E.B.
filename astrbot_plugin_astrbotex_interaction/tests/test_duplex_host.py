@@ -36,7 +36,11 @@ def test_context_and_plugins(monkeypatch):
             yield turn
         monkeypatch.setattr(host, "public_turn", get_turn)
         ctx = plugin.context
-        ctx.persona_manager.resolve_selected_persona = AsyncMock(return_value=("id", {"prompt": "人格"}, False))
+        async def resolve(*, umo, platform_name):
+            assert umo == host.ORIGIN and platform_name == "astrbotex"
+            return "id", {"prompt": "人格"}, False
+
+        ctx.persona_manager.resolve_selected_persona = resolve
         ctx.get_current_chat_provider_id = AsyncMock(return_value="provider")
         ctx.llm_generate = AsyncMock(return_value=Mock(completion_text="答案"))
         reader = AsyncMock(return_value="记忆")

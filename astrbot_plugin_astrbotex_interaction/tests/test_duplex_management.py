@@ -95,6 +95,20 @@ def test_model_probe_explicit_no_audio_history_tools_or_save(admin, monkeypatch)
     assert received == ["session.create", "session.close"]
 
 
+@pytest.mark.parametrize("timeout", [asyncio.TimeoutError, TimeoutError])
+def test_probe_timeout_releases_session(admin, monkeypatch, timeout):
+    monkeypatch.setenv("DOUBAO_DUPLEX_API_KEY", "offline-test")
+    provider = AsyncMock()
+    provider.open.side_effect = timeout()
+    monkeypatch.setattr("astrbot_plugin_astrbotex_interaction.duplex.management.create",
+                        Mock(return_value=provider))
+    assert asyncio.run(admin.probe()) == {"result": "timeout"}
+    provider.close.assert_awaited_once()
+    assert not admin.testing
+    assert asyncio.run(admin.probe()) == {"result": "cooldown"}
+    provider.open.assert_awaited_once()
+
+
 def test_persona_and_tool_policy(admin):
     plugin = admin.plugin
     plugin.duplex_readers = {"read_block": ("demo", AsyncMock()), "read_ok": ("ok", AsyncMock())}
@@ -104,7 +118,11 @@ def test_persona_and_tool_policy(admin):
     host = Host(plugin, AsyncMock())
     instructions, tools = asyncio.run(host.prepare())
     assert "selected" in instructions and [t["name"] for t in tools] == ["read_ok"]
-    manager.resolve_selected_persona = AsyncMock(return_value=("rule", {"prompt": "forced"}, "rule", False))
+    async def resolve(*, umo, platform_name):
+        assert platform_name == "astrbotex"
+        return "rule", {"prompt": "forced"}, "rule", False
+
+    manager.resolve_selected_persona = resolve
     assert "forced" in asyncio.run(host.prepare())[0]
 
 

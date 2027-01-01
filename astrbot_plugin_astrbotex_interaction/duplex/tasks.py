@@ -99,7 +99,7 @@ class Tasks:
             while True:
                 try:
                     await asyncio.wait_for(self.changed.wait(), deadline - now())
-                except TimeoutError:
+                except (asyncio.TimeoutError, TimeoutError):
                     return self.snapshot()
                 state = self.snapshot()
                 # The final receipt can precede finish_planning_turn. Keep the
@@ -135,7 +135,7 @@ class Tasks:
                             robot=initial.authority.robot_id, target=target)
             try:
                 await asyncio.wait_for(decision, 45)
-            except TimeoutError:
+            except (asyncio.TimeoutError, TimeoutError):
                 return {"status": "confirmation_expired"}
             current = await self.plugin._host_task_context(event, operation=op)
             if (self.pending != (token, decision) or current.authority != initial.authority

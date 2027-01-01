@@ -100,7 +100,7 @@ def test_expired_operator_confirmation_is_not_reusable(monkeypatch):
         async def expire(future, timeout):
             assert timeout == 45
             future.cancel()
-            raise TimeoutError
+            raise asyncio.TimeoutError
 
         monkeypatch.setattr(asyncio, "wait_for", expire)
         result = await tasks.invoke("robot_task", {"operation": "create", "text": "测试"})
@@ -188,7 +188,7 @@ def test_status_timeout_returns_fresh_snapshot_without_extending_budget(monkeypa
             event.close()
             budgets.append(timeout)
             if len(budgets) == 2:
-                raise TimeoutError
+                raise asyncio.TimeoutError
             await asyncio.sleep(.01)
 
         monkeypatch.setattr(asyncio, "wait_for", wait_for)

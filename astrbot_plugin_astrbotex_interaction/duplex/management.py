@@ -187,7 +187,7 @@ class Management:
             provider = create(config)
             await asyncio.wait_for(provider.open("连接测试，请保持静默。", []), 8)
             return {"result": "ok", "latency_ms": round((monotonic() - start) * 1000)}
-        except TimeoutError:
+        except (asyncio.TimeoutError, TimeoutError):
             return {"result": "timeout"}
         except Exception as exc:
             code = getattr(getattr(exc, "response", None), "status_code", None)
