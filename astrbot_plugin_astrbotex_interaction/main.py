@@ -332,8 +332,9 @@ class SubmitAstrBotEXProposalTool(FunctionTool[AstrAgentContext]):
     ) -> ToolExecResult:
         if self.plugin is None:
             return "AstrBotEX ZeroMQ transport is not initialized."
-        if not self.plugin._control_operator(context.context.event):
-            return "AstrBotEX control is restricted to operators."
+        event = getattr(getattr(context, "context", None), "event", None)
+        if not self.plugin._control_operator(event):
+            return json_dumps({"ok": False, "error": "unauthorized"})
         result = await self.plugin.request_text(
             "bridge.proposal.submit",
             {
@@ -375,7 +376,9 @@ class ManageAstrBotEXTaskTool(FunctionTool[AstrAgentContext]):
             operation = kwargs.get("operation")
             if operation not in {"create", "update", "cancel", "review"}:
                 raise TaskError("invalid_host_operation")
-            event = context.context.event
+            event = getattr(getattr(context, "context", None), "event", None)
+            if event is None:
+                raise TaskError("unauthorized")
             if (event.unified_msg_origin != self.host_context.authority.session_id
                     or event.get_sender_id() != self.host_context.authority.user_id
                     or getattr(event.message_obj, "message_id", "") != self.host_context.message_id):
@@ -714,6 +717,7 @@ class _UpperApiOwner:
             # None lets B07 use the Host's own provider listing, which already
             # knows every configured provider; duplicating it here would drift.
             providers=None,
+            duplex=getattr(plugin, "duplex_management", None),
             notes={
                 "data_root": str(self.data_root),
                 "control_route_ref": self.settings.control_route_ref,
@@ -968,6 +972,9 @@ class AstrBotEXInteractionPlugin(star.Star):
     def __init__(self, context: star.Context, config: Any | None = None) -> None:
         super().__init__(context)
         self.plugin_config = config
+        self.duplex = None
+        self.duplex_readers = {}
+        self.duplex_management = None
         self.zmq_bind_host = os.environ.get(
             "ASTRBOTEX_ZMQ_BIND_HOST", DEFAULT_ZMQ_BIND_HOST
         )
@@ -1164,12 +1171,20 @@ class AstrBotEXInteractionPlugin(star.Star):
         await self._attach_platform(log_missing=True)
         # Upper components layer on the store created above: UpperStore wraps the
         # one TaskStore connection, so this cannot run before it exists.
+        from .duplex.management import Management
+        self.duplex_management = Management(self)
         await self._prepare_upper_dependencies()
         self._register_upper_api()
         await self._start_upper_control()
         self._activate_upper_input()
         await self._start_jetmax()
         await self._start_ros_lifecycle()
+        if (self.plugin_config or {}).get("duplex_enabled") is True:
+            try:
+                from .duplex.runtime import start
+                self.duplex = await start(self)
+            except Exception as exc:
+                logger.error("Duplex listener unavailable (%s)", type(exc).__name__)
         logger.info(
             "AstrBotEX ZeroMQ channels started: text=%s, audio=%s, vision=%s",
             self.text_port,
@@ -1227,6 +1242,27 @@ class AstrBotEXInteractionPlugin(star.Star):
         if self._jetmax_journal is not None:
             self._jetmax_journal.close()
             self._jetmax_journal = None
+
+    def duplex_event(self, message_id):
+        """Build only from trusted local bindings. Never enqueue as another chat."""
+        if self._adapter is None or not self.task_peer_id or not self.task_robot_id:
+            raise TaskError("duplex_binding_required")
+        message = AstrBotMessage()
+        message.self_id = "astrbotex"
+        message.sender = MessageMember(user_id="astrbotex_duplex", nickname="EX Duplex")
+        message.type = MessageType.FRIEND_MESSAGE
+        message.session_id = "duplex_default"
+        message.message_id = message_id
+        message.message = []
+        message.message_str = ""
+        message.raw_message = {}
+        return AstrBotEXMessageEvent("", message, self._adapter.meta(), message.session_id,
+                                      self._adapter, self.task_peer_id.encode(), {"source": "duplex"})
+
+    def register_duplex_reader(self, name, description, handler):
+        """Register a trusted read-only plugin handler. Returns its unregister callback."""
+        from .duplex.host import add_reader
+        return add_reader(self.duplex_readers, name, description, handler)
 
     async def _start_ros_lifecycle(self) -> None:
         if os.environ.get("AEB_ROS2_BRIDGE_ENABLED", "0") != "1":
@@ -1471,10 +1507,10 @@ class AstrBotEXInteractionPlugin(star.Star):
         if errors:
             self._upper_unavailable = errors[0]
 
-    def _control_operator(self, event: AstrMessageEvent) -> bool:
+    def _control_operator(self, event: AstrMessageEvent | None) -> bool:
         if isinstance(event, AstrBotEXMessageEvent):
-            return event._adapter is self._adapter
-        return event is not None and event.is_admin()
+            return self._adapter is not None and event._adapter is self._adapter
+        return isinstance(event, AstrMessageEvent) and event.is_admin()
 
     def _upper_input_draft(self, event: AstrMessageEvent, text: str) -> dict[str, Any]:
         """Build the keyword arguments of ``TrustedUpperInput.issue``.
@@ -2189,8 +2225,8 @@ class AstrBotEXInteractionPlugin(star.Star):
             return
         if event is None or getattr(req, "private_planning", False) or event.get_extra("private_planning", False):
             return
-        if event.get_extra("upper_handled", False):
-            # Defence in depth: the upper chain must not also install legacy task tools.
+        if event.get_extra("upper_handled", False) or not self._control_operator(event):
+            # Leave unrelated tools intact. Never offer the global legacy tool to a non-operator.
             original = req.func_tool
             req.func_tool = ToolSet(list(original.tools) if original else [])
             req.func_tool.remove_tool("submit_astrbotex_proposal")
@@ -2883,6 +2919,9 @@ class AstrBotEXInteractionPlugin(star.Star):
     async def terminate(self) -> None:
         # 1. Stop new input first: a stale generation can never send afterwards.
         self._closing = True
+        if getattr(self, "duplex", None) is not None:
+            await self.duplex.close()
+            self.duplex = None
         await self._close_jetmax()
         if self._ros_lifecycle is not None:
             await self._ros_lifecycle.close()

@@ -27,6 +27,19 @@ def canonical(value: Any) -> str:
     return json.dumps(json_value(value), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
+def has_completion_evidence(goal: dict, fact: dict) -> bool:
+    """Check a matched success receipt. Only reconciliation can advance the step."""
+    evidence = fact["details"].get("completion_evidence", {})
+    required = goal["payload"]["completion"].get("required_success_actions", [])
+    return (isinstance(evidence, dict) and evidence.get("verified") is True
+            and evidence.get("goal_id") == fact["goal_id"]
+            and type(evidence.get("goal_revision")) is int
+            and evidence["goal_revision"] == fact["goal_revision"]
+            and isinstance(evidence.get("succeeded_actions"), list)
+            and all(isinstance(action, str) for action in evidence["succeeded_actions"])
+            and set(required).issubset(evidence["succeeded_actions"]))
+
+
 @dataclass(frozen=True, slots=True)
 class TaskAuthority:
     """Created by framework admission, never reconstructed from model arguments."""

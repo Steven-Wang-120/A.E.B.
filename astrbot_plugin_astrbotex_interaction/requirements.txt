@@ -1,2 +1,4 @@
 pyzmq>=26.0.0
 mcp>=1.0.0
+websockets>=15,<19
+tornado>=6.1; sys_platform == "win32"

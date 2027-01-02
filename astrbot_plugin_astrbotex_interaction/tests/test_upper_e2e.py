@@ -228,6 +228,7 @@ class UpperStackAcceptanceTests(unittest.IsolatedAsyncioTestCase):
             "astrbot_plugin_astrbotex_interaction", self.models
         )
         await self.plugin.initialize()
+        self.plugin._adapter = plugin_module.AstrBotEXPlatformAdapter({}, {}, asyncio.Queue())
 
     def seed_catalog(self) -> None:
         from astrbot_plugin_astrbotex_interaction.action_catalog import RegisteredActionCatalog
@@ -430,7 +431,7 @@ class UpperStackAcceptanceTests(unittest.IsolatedAsyncioTestCase):
         context = RecordingContext()
         self.plugin.context = context
         await self.plugin.initialize()
-        self.assertEqual(len(context.web_apis), 12)
+        self.assertEqual(len(context.web_apis), 15)
         self.assertTrue(self.plugin.upper_status["api_registered"])
         self.assertFalse(self.plugin.upper_ready)
         self.assertNotIn("control", self.plugin._transport_status()["channels"])

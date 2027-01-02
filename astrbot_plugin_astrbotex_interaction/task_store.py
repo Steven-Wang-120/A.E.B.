@@ -18,6 +18,7 @@ from .task_models import (
 class TaskStore:
     def __init__(self, path: str, *, recover: bool = True) -> None:
         self._lock = threading.RLock()
+        self._change_events = set()
         self.db = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
@@ -63,9 +64,23 @@ class TaskStore:
                     self._put(task)
 
     @contextmanager
+    def changes(self):
+        """Coalesced wakeup after a write commits. Observers must re-check ownership."""
+        import asyncio
+        listener = (asyncio.get_running_loop(), asyncio.Event())
+        with self._lock:
+            self._change_events.add(listener)
+        try:
+            yield listener[1]
+        finally:
+            with self._lock:
+                self._change_events.discard(listener)
+
+    @contextmanager
     def transaction(self):
         with self._lock:
             self.db.execute("BEGIN IMMEDIATE")
+            before = self.db.total_changes
             try:
                 yield
             except BaseException:
@@ -73,6 +88,12 @@ class TaskStore:
                 raise
             else:
                 self.db.execute("COMMIT")
+                if self._change_events and self.db.total_changes != before:
+                    for loop, event in tuple(self._change_events):
+                        try:
+                            loop.call_soon_threadsafe(event.set)
+                        except RuntimeError:
+                            self._change_events.discard((loop, event))
 
     def close(self) -> None:
         with self._lock:
